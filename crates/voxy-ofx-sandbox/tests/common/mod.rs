@@ -14,16 +14,24 @@ pub fn bundle(dir: &Path) -> PathBuf {
         std::env::consts::DLL_PREFIX,
         std::env::consts::DLL_SUFFIX
     );
-    // Cargo puts the library in the profile directory (`target/debug`, with
-    // copies in `deps`). Test binaries sit in `deps` on older Cargo and in
-    // `build/<package>/<hash>/out` on newer, so look in every directory above
-    // the test binary and in its `deps` folder.
+    // Where the library is depends on the Cargo version: the profile
+    // directory or its `deps` folder (older), or
+    // `build/voxy-ofx-testplugins/<hash>/out` (Cargo 1.100's layout, where
+    // test binaries also move to `build/<package>/<hash>/out`). Look in all of
+    // them, starting from every directory above the test binary, and take the
+    // newest copy.
     let exe = std::env::current_exe().unwrap();
-    let src = exe
-        .ancestors()
-        .skip(1)
-        .flat_map(|d| [d.join(&lib), d.join("deps").join(&lib)])
-        .find(|p| p.is_file())
+    let mut found: Vec<PathBuf> = Vec::new();
+    for d in exe.ancestors().skip(1) {
+        found.extend([d.join(&lib), d.join("deps").join(&lib)]);
+        if let Ok(hashes) = std::fs::read_dir(d.join("voxy-ofx-testplugins")) {
+            found.extend(hashes.flatten().map(|h| h.path().join("out").join(&lib)));
+        }
+    }
+    let src = found
+        .into_iter()
+        .filter(|p| p.is_file())
+        .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
         .expect("the test-plugin library is built with the tests");
     let bundle = dir.join("VoxyTest.ofx.bundle");
     let bin_dir = bundle
