@@ -29,7 +29,7 @@ spelled that way; icons and wording are voXY's own.
 |---|---|---|---|
 | Still image footage | the image, fitted | — | Grid tile, info header, hover |
 | Video footage | one decoded frame | poster time (§15 Q2); hover scrub positions | Grid tile, info header, hover scrub |
-| Composition | full render through the normal pipeline | frame 0 in the grid (Q3); the open tab's current time in the info header | Grid tile, info header, hover scrub |
+| Composition | full render through the normal pipeline | work-area start in the grid (Q3); the open tab's current time in the info header | Grid tile, info header, hover scrub |
 | Effect preview | the effect with default parameters on a built-in sample image | fixed | Effects panel hover (hook used by C2) |
 | Folder | no image; painted icon | — | unchanged |
 | LUT, audio-only | painted icon | — | unchanged |
@@ -164,7 +164,7 @@ user-chosen poster frame would need one and is out of scope.
 
 1. **Q1 Crate.** New crate `voxy-thumbs`, or a module inside `voxy-render`? **New crate**: keeps `voxy-render` focused, and caching/threads/disk are not rendering.
 2. **Q2 Video poster frame.** First frame, or a bit in? **min(1 s, 10% of duration)** (first frames are often black); frame 0 for clips under 1 frame.
-3. **Q3 Composition time.** Grid: **frame 0 of the work area start** (disk-cached); info header: **the open tab's current time** (memory only), as `design-project-panel.md` already says.
+3. **Q3 Composition time.** Grid: **the work-area start** (frame 0 when no work area is set; disk-cached); info header: **the open tab's current time** (memory only), as `design-project-panel.md` already says.
 4. **Q4 Disk cache size and place.** **512 MB, OS cache folder, shared across projects**, user-adjustable, with Clear.
 5. **Q5 Hover scrub.** **16 positions, keyframe-snapped, cached in memory and on disk.** (Alternative: memory only, if disk churn worries you.)
 6. **Q6 OpenFX in thumbnails.** **Yes, lowest priority, 2 s limit per job, pref to turn off.** Thumbs then match the viewport; a slow plugin cannot stall the grid.
