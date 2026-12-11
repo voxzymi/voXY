@@ -151,6 +151,8 @@ pub struct EditorState {
     pub effect_clipboard: Vec<voxy_core::EffectInstance>,
     /// The Effects & Presets panel's view state.
     pub effects_panel: crate::effects_panel::EffectsPanel,
+    /// The FX Console while it is open (view state only, never a command).
+    pub fx_console: Option<crate::fx_console::Console>,
     /// The effect last clicked in Effect Controls (on the selected layer);
     /// the effect actions act on it.
     pub selected_effect: Option<voxy_core::EffectId>,
@@ -224,6 +226,7 @@ impl EditorState {
             redraw: false,
             effect_clipboard: Vec::new(),
             effects_panel: crate::effects_panel::EffectsPanel::default(),
+            fx_console: None,
             selected_effect: None,
             effect_presets: Vec::new(),
             effect_presets_path: None,
@@ -2043,6 +2046,9 @@ impl EditorState {
             Action::EaseApplyOscillation => self.apply_kind(InterpKind::Oscillation),
             Action::EaseApplySteps => self.apply_kind(InterpKind::Steps),
             Action::EaseApplySteppedRamp => self.apply_kind(InterpKind::SteppedRamp),
+            Action::EffectConsole => {
+                self.fx_console.get_or_insert_with(Default::default);
+            }
             Action::EffectApplyLast
             | Action::EffectCopy
             | Action::EffectPaste

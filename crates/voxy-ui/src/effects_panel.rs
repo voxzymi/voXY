@@ -90,6 +90,17 @@ pub fn apply(state: &mut EditorState, layer: LayerId, def: &Arc<EffectDef>) {
 /// that are gone or cannot take the effect. With no usable layer it says so
 /// and changes nothing. The last layer becomes the selection.
 pub fn apply_to_layers(state: &mut EditorState, layers: &[LayerId], def: &Arc<EffectDef>) {
+    apply_to_layers_at(state, layers, None, def);
+}
+
+/// [`apply_to_layers`] with the stack position of the new effect on every
+/// layer (`None` = the end of the stack, i.e. applied last).
+pub fn apply_to_layers_at(
+    state: &mut EditorState,
+    layers: &[LayerId],
+    index: Option<usize>,
+    def: &Arc<EffectDef>,
+) {
     let doc = state.history.current().clone();
     let targets: Vec<LayerId> = layers
         .iter()
@@ -112,7 +123,7 @@ pub fn apply_to_layers(state: &mut EditorState, layers: &[LayerId], def: &Arc<Ef
             .history
             .execute(AddEffect {
                 layer,
-                index: None,
+                index,
                 def: def.clone(),
             })
             .is_ok()

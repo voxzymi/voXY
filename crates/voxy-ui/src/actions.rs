@@ -102,6 +102,7 @@ pub enum Action {
     EaseApplyOscillation,
     EaseApplySteps,
     EaseApplySteppedRamp,
+    EffectConsole,
     EffectApplyLast,
     EffectCopy,
     EffectPaste,
@@ -156,6 +157,27 @@ const fn cmd_alt_shift(key: Key) -> KeyboardShortcut {
             .plus(Modifiers::SHIFT),
         key,
     )
+}
+
+/// The FX Console's default shortcut on this platform; see
+/// [`fx_console_default`].
+const FX_CONSOLE_DEFAULT: &[KeyboardShortcut] = fx_console_default(cfg!(target_os = "macos"));
+
+/// The FX Console's default shortcut, per platform.
+///
+/// Windows and Linux: **Ctrl+Space**. macOS: **Cmd+Shift+Space**, because
+/// Cmd+Space is Spotlight (the system takes it before the application sees
+/// it) and Ctrl+Space is the "previous input source" switch whenever more
+/// than one keyboard layout is enabled; the shortcut editor also cannot
+/// capture a literal Ctrl on a Mac. Cmd+Shift+Space has no system meaning.
+/// Known clashes of the Windows/Linux default: input-method editors (IBus,
+/// Fcitx, the Windows Chinese/Japanese/Korean IMEs) use Ctrl+Space to toggle
+/// input mode and may swallow it; the shortcut can be rebound in
+/// Edit > Keyboard Shortcuts.
+pub const fn fx_console_default(mac: bool) -> &'static [KeyboardShortcut] {
+    const MAC: &[KeyboardShortcut] = &[cmd_shift(Key::Space)];
+    const OTHER: &[KeyboardShortcut] = &[cmd(Key::Space)];
+    if mac { MAC } else { OTHER }
 }
 
 const fn def(
@@ -217,6 +239,7 @@ impl Action {
         Action::EaseApplyOscillation,
         Action::EaseApplySteps,
         Action::EaseApplySteppedRamp,
+        Action::EffectConsole,
         Action::EffectApplyLast,
         Action::EffectCopy,
         Action::EffectPaste,
@@ -523,6 +546,13 @@ impl Action {
             ),
             // Effects (Milestone E-C). No default shortcuts: they exist so
             // the shortcut editor can bind them.
+            Action::EffectConsole => def(
+                "effect.console",
+                "FX Console",
+                Composition,
+                Global,
+                FX_CONSOLE_DEFAULT,
+            ),
             Action::EffectApplyLast => {
                 def("effect.apply_last", "Apply Last Effect", Layer, Editor, &[])
             }

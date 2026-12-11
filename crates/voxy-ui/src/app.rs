@@ -327,7 +327,10 @@ impl VoxyApp {
         // Text fields keep their own editing shortcuts.
         // The shortcut editor reads keys itself while it is open, and the
         // Settings dialog is modal, so shortcuts behind it do not fire.
+        // The FX Console reads its own keys (arrows, Enter, Escape) while it
+        // is open.
         if self.state.shortcut_editor.is_some()
+            || self.state.fx_console.is_some()
             || self.state.settings.is_some()
             || self.workspace_prompt.is_some()
         {
@@ -420,6 +423,7 @@ impl VoxyApp {
                 self.item(ui, Action::RevealInFileManager);
             });
             ui.menu_button("Effect", |ui| {
+                self.item(ui, Action::EffectConsole);
                 self.item(ui, Action::EffectApplyLast);
                 ui.separator();
                 self.item(ui, Action::EffectCopy);
@@ -647,6 +651,7 @@ impl VoxyApp {
         crate::comp_dialog::show(ctx, &mut self.state);
         crate::footage::show_prompt(ctx, &mut self.state);
         crate::shortcut_editor::show(ctx, &mut self.state);
+        crate::fx_console::show(ctx, &mut self.state);
         crate::settings::show(ctx, &mut self.state);
         self.workspace_prompt(ctx);
         if let Some(action) = self.pending {
