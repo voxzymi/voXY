@@ -1210,3 +1210,18 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## G0: feature audit (done, report only)
+
+Report: [`audit-g0.md`](audit-g0.md). No code changed. Result on `main`
+(`1d7fddb`): export (MP4, GIF, PNG sequence) not present, though
+`render_frame` / `FrameRequest::export` are ready to reuse and FFmpeg is used
+for decode only; precomp audio mixing partial (time mapping, decoder, clip and
+engine exist; no audio layers and no mixer); parent backdrop not present;
+viewport hit testing exists and is tested (`hit::pick`) but click-to-select
+and double-click in the viewport are not wired; text layers, layer masks and
+layer-level track mattes not present (only the per-effect matte exists);
+OFX plugin windows not present.
+
+**GATE: awaiting the owner's choice of order for G1 to G6.** Recommended:
+G1, G3, G2 (mattes first, masks after the shape blocks), G4, G5, G6.
