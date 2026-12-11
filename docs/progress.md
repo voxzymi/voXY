@@ -1258,6 +1258,82 @@ not stacked on it). Task C2 of `docs/ORCHESTRATION.md`.
   effect; such a favourite shows as "Not installed, or its plugin did not
   load".
 
+## C3: FX Console (this branch)
+
+Branch `claude/c3-fx-console`, **stacked on C2** (`claude/c2-effects-browsing`,
+PR #18; it uses the shared search index). The PR's base is the C2 branch and
+must be retargeted to `main` after #18 merges. Task C3 of
+`docs/ORCHESTRATION.md`.
+
+- **Console** (`voxy-ui/src/fx_console.rs`): Effect > FX Console opens a popup
+  with the text field focused. Fuzzy search over the C2 index
+  (`Mode::Fuzzy`, `gblur` finds Gaussian Blur); Up/Down move (wrapping),
+  **Enter** applies and closes, **Shift+Enter** applies and stays open, Escape
+  (or a click outside) closes, the console shortcut again closes it. Clicking
+  a row applies it (Shift-click keeps it open). An empty query lists recents
+  (newest first), then favourites, then everything else by name. Blocklisted
+  effects and favourites/recents that are not installed stay in the list,
+  greyed with the C2 reason; Enter on one shows the reason and applies
+  nothing. With no layer selected Enter shows "Select a layer to apply an
+  effect to." (console and status bar) and changes nothing. The result list
+  (`build_rows`) and what Enter does (`plan`) are plain data, unit-tested.
+- **Apply**: `effects_panel::apply_to_layers_at` (the C2 apply with a stack
+  position) does one history transaction of `AddEffect` commands, so N layers
+  are one undo step; Shift+Enter applies are one step each. It records the
+  recent and "Apply Last Effect" as before. No project-format change, no new
+  command.
+- **Position in the stack**: in this codebase `layer.effects[0]` is applied
+  first and shown first in Effect Controls, and every existing apply path
+  (double-click, drops, Apply Last Effect) appends. "On top of the stack" is
+  read as the top of the render stack: the new effect is applied **last**
+  (`fx_console::INSERT_AT = None`, the end of the list, the bottom section in
+  Effect Controls), the same as everywhere else. If the owner means the head
+  of the list (applied first), change `INSERT_AT` to `Some(0)`; one constant.
+- **Shortcut** (`Action::EffectConsole`, id `effect.console`, scope Global, needs
+  a composition; in the action table so it shows in the shortcut editor, can
+  be rebound and saved, and is in the Effect menu): **Ctrl+Space** on Windows
+  and Linux, **Cmd+Shift+Space** on macOS (`actions::fx_console_default`).
+  Reasons and known conflicts:
+  - macOS Cmd+Space is Spotlight, which the system takes before the app sees
+    it; Ctrl+Space is the "previous input source" switch when several
+    keyboard layouts are enabled, and the shortcut editor cannot capture a
+    literal Ctrl on a Mac. Cmd+Shift+Space has no default system meaning
+    (Cmd+Opt+Space is Finder search, Ctrl+Cmd+Space the emoji picker).
+  - Windows/Linux Ctrl+Space is used by input-method editors (IBus, Fcitx,
+    the Windows Chinese/Japanese/Korean IMEs) to toggle input mode and may
+    never reach the app for those users; they can rebind it in Edit >
+    Keyboard Shortcuts. It does not fire while a text field has focus (so it
+    never interferes with typing).
+  - Inside voXY: `Keymap::conflicts` on the default keymap and on both keymap
+    presets is empty (tested); bare Space (play/pause) is unaffected because
+    the dispatcher takes the more specific shortcut first.
+- **Tests** (headless): fuzzy ordering, empty-query order (recents,
+  favourites, rest), greyed reasons, highlight wrap/clamp, `plan` cases,
+  Enter on 3 layers = one undo step that restores all, effect lands last,
+  recents recorded, Shift+Enter keeps open with one step per apply, no
+  selection = no change, greyed entry not applied, key-driven frames
+  (Enter, Shift+Enter, Escape, arrows, shortcut toggle), opening needs a
+  composition, default shortcut per platform has no conflicts, rebind and save.
+- **Not verified here** (no display): how the popup looks and where it sits,
+  focus on open with a real keyboard/IME, whether the OS lets Ctrl+Space
+  through on the user's machine, scroll-to-highlight feel. The app selects a
+  single layer today (`EditorState::selection`), so "all selected layers" is
+  covered through `activate_on` with an explicit list; the console uses the
+  selection as it grows.
+
+### Found along the way (C3)
+
+- The app has a single layer selection (`EditorState::selection:
+  Option<LayerId>`); there is no multi-select in the timeline yet, so "all
+  selected layers" is exercised only through `fx_console::activate_on` with an
+  explicit list. Not started.
+- The shortcut editor's capture (`shortcut_editor::captured`) drops a literal
+  Ctrl on a Mac, so a Mac user cannot bind Ctrl+Space (or any Ctrl chord)
+  there. Not changed.
+- Clippy on Rust 1.100 still needs `-A clippy::map_unwrap_or` (fixed by PR #12)
+  and `-A clippy::needless_range_loop` (`tabs_ui.rs:116`); both are pre-existing
+  and were allowed for the C3 run only.
+
 ## Next, in order (UX overhaul)
 
 1. **U-E — preferences foundation** — **complete** (see the U-E section above;

@@ -104,7 +104,7 @@ pub fn blocked_reason(why: &str) -> String {
     format!("Blocked: {why} It passes images through until you choose Retry in Effect Controls.")
 }
 
-fn entry(src: &Source<'_>, id: &str, searched: Option<&SearchEntry>) -> Entry {
+pub(crate) fn entry(src: &Source<'_>, id: &str, searched: Option<&SearchEntry>) -> Entry {
     let type_id = EffectTypeId::new(id);
     match src.registry.latest(&type_id) {
         Some(def) => Entry {

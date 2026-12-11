@@ -19,6 +19,7 @@ mod effects_browse;
 mod effects_panel;
 mod empty_state;
 mod footage;
+mod fx_console;
 mod gizmo;
 mod graph_editor;
 mod hit;
