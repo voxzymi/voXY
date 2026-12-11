@@ -1210,3 +1210,18 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## A3: Rust version pin (proposal written, awaiting owner decision)
+
+- **A3 (S): proposal written, awaiting owner decision.** Nothing was applied.
+  See [`docs/proposal-rust-pin.md`](proposal-rust-pin.md): current state
+  (every CI job uses floating `dtolnay/rust-toolchain@stable`; no
+  `rust-toolchain.toml`; `rust-version = "1.99"` is untested), options, the
+  recommendation (root `rust-toolchain.toml` pinned to 1.100.1 after A1
+  merges, one composite setup action, `rust-version` moved with the pin, a
+  non-blocking weekly stable/beta canary, a monthly bump PR workflow with a
+  checklist) and the exact diffs. GATE: owner's decision.
+- Found along the way: the `cargo-deny (licenses, advisories, bans)` CI job
+  runs `check licenses bans sources`, so advisories are never checked in CI,
+  although the job name and the header of `deny.toml` say they are. Also,
+  `fuzz/` is not built by CI. Not started.
