@@ -22,9 +22,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - uses: ./.github/actions/setup-rust
       - run: cargo fmt --all --check
 
   build-test:
@@ -44,9 +42,7 @@ jobs:
             os: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux packages (lavapipe, X11/Wayland runtime libs, FFmpeg dev)
         if: runner.os == 'Linux'
@@ -132,7 +128,7 @@ jobs:
             os: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
       - name: voxy-core tests, release (includes the pinned easing and legacy tables)
         run: cargo test --release --locked -p voxy-core --no-fail-fast
@@ -145,9 +141,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
       - name: Header checksums
         working-directory: third_party/openfx
@@ -162,7 +156,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup-rust
       # A prebuilt cargo-deny binary, not EmbarkStudios/cargo-deny-action: that
       # action builds a Docker image from Docker Hub, which rate-limits
       # unauthenticated pulls (HTTP 429) on shared runners and failed this job
