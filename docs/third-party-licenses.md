@@ -81,7 +81,7 @@ compiled on Windows, macOS or Linux.
 | [`atspi-common`](https://github.com/odilia-app/atspi) | 0.13.0 | `Apache-2.0 OR MIT` |
 | [`atspi-proxies`](https://github.com/odilia-app/atspi) | 0.13.0 | `Apache-2.0 OR MIT` |
 | [`autocfg`](https://github.com/cuviper/autocfg) | 1.5.1 | `Apache-2.0 OR MIT` |
-| [`bindgen`](https://github.com/rust-lang/rust-bindgen) | 0.72.1 | `BSD-3-Clause` |
+| [`bindgen`](https://github.com/rust-lang/rust-bindgen) | 0.72.1, 0.73.2 | `BSD-3-Clause` |
 | [`bit-set`](https://github.com/contain-rs/bit-set) | 0.10.0, 0.8.0 | `Apache-2.0 OR MIT` |
 | [`bit-vec`](https://github.com/contain-rs/bit-vec) | 0.8.0, 0.9.1 | `Apache-2.0 OR MIT` |
 | [`bitflags`](https://github.com/bitflags/bitflags) | 1.3.2, 2.13.2 | `MIT OR Apache-2.0` |
@@ -95,7 +95,7 @@ compiled on Windows, macOS or Linux.
 | [`bytes`](https://github.com/tokio-rs/bytes) | 1.12.1 | `MIT` |
 | [`calloop`](https://github.com/Smithay/calloop) | 0.13.0, 0.14.5 | `MIT` |
 | [`calloop-wayland-source`](https://github.com/smithay/calloop-wayland-source) | 0.3.0, 0.4.1 | `MIT` |
-| [`cc`](https://github.com/rust-lang/cc-rs) | 1.6.0 | `MIT OR Apache-2.0` |
+| [`cc`](https://github.com/rust-lang/cc-rs) | 1.14.0 | `MIT OR Apache-2.0` |
 | [`cexpr`](https://github.com/jethrogb/rust-cexpr) | 0.6.0 | `Apache-2.0 OR MIT` |
 | [`cfg-if`](https://github.com/rust-lang/cfg-if) | 1.0.5 | `MIT OR Apache-2.0` |
 | [`cfg_aliases`](https://github.com/katharostech/cfg_aliases) | 0.2.2 | `MIT` |
@@ -156,10 +156,10 @@ compiled on Windows, macOS or Linux.
 | [`fax`](https://github.com/pdf-rs/fax) | 0.2.7 | `MIT` |
 | [`fdeflate`](https://github.com/image-rs/fdeflate) | 0.3.7 | `MIT OR Apache-2.0` |
 | [`fearless_simd`](https://github.com/linebender/fearless_simd) | 0.4.1 | `Apache-2.0 OR MIT` |
-| [`ffmpeg-next`](https://github.com/zmwangx/rust-ffmpeg) | 9.0.0 | `WTFPL` |
-| [`ffmpeg-sys-next`](https://github.com/zmwangx/rust-ffmpeg-sys) | 9.0.0 | `WTFPL` |
+| [`ffmpeg-next`](https://github.com/zmwangx/rust-ffmpeg) | 9.1.0 | `WTFPL` |
+| [`ffmpeg-sys-next`](https://github.com/zmwangx/rust-ffmpeg-sys) | 9.1.1 | `WTFPL` |
 | [`filetime`](https://github.com/alexcrichton/filetime) | 0.2.29 | `MIT OR Apache-2.0` |
-| [`find-msvc-tools`](https://github.com/rust-lang/cc-rs) | 0.1.14 | `MIT OR Apache-2.0` |
+| [`find-msvc-tools`](https://github.com/rust-lang/cc-rs) | 0.1.18 | `MIT OR Apache-2.0` |
 | [`flate2`](https://github.com/rust-lang/flate2-rs) | 1.1.10 | `MIT OR Apache-2.0` |
 | [`fnv`](https://github.com/servo/rust-fnv) | 1.0.7 | `Apache-2.0 OR MIT` |
 | [`foldhash`](https://github.com/orlp/foldhash) | 0.2.0 | `Zlib` |

@@ -1252,7 +1252,8 @@ PR (not merged).
   0.73 beside 0.72 (`multiple-versions = "allow"`). No source changes;
   `cargo check --workspace --all-targets --locked` is clean on Linux
   (FFmpeg 6.1 from apt). Brew is not pinned, so macOS arm64 and x64 stay
-  consistent whichever FFmpeg Homebrew ships.
+  consistent whichever FFmpeg Homebrew ships. `docs/third-party-licenses.md`
+  regenerated (`cargo xtask licenses`) for the new lockfile.
 - To undo or re-pin later: only needed if a future FFmpeg breaks the
   bindings again; then `cargo update -p ffmpeg-next` for a newer pair, or
   install a versioned formula (e.g. `brew install ffmpeg@8`, check
