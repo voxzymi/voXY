@@ -1232,3 +1232,9 @@ PR (not merged).
 - `cargo clippy` prints a manifest warning `unused dependency voxy-core` for
   `crates/voxy-am-compat/Cargo.toml:15` (`cargo::unused_dependencies`). It
   does not fail the build today, but it will if that lint is ever denied.
+- CI on `db3f11c` (PR #12): macOS arm64 `build + clippy + test` fails in the
+  `ffmpeg-sys-next v9.0.0` build script (bindgen: `unknown type name
+  'CUarray'` in Homebrew FFmpeg 9.1's `hwcontext_cuda.h`). Not related to this
+  PR and not the known macOS Intel audio flake. Linux, Windows, macOS x64 and
+  the other jobs are green. Needs its own fix (pin the FFmpeg version or the
+  bindgen/ffmpeg-sys-next version on macOS); not started.
