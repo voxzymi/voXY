@@ -25,7 +25,7 @@ mod tests {
             layout::to_text(&default_layout()),
             "Edit is the default layout"
         );
-        let prefs = crate::prefs::Prefs::default();
+        let prefs = crate::prefs::Preferences::default();
         assert_eq!(prefs.workspaces.active, "Edit", "new users start in Edit");
     }
 

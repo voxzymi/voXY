@@ -30,6 +30,7 @@ pub enum RevealKey {
 }
 
 impl RevealKey {
+    #[cfg(test)]
     pub const ALL: [RevealKey; 6] = [
         RevealKey::Position,
         RevealKey::Scale,
@@ -38,18 +39,6 @@ impl RevealKey {
         RevealKey::Anchor,
         RevealKey::Animated,
     ];
-
-    /// What the key shows, for status text and tooltips.
-    pub fn label(self) -> &'static str {
-        match self {
-            RevealKey::Position => "Position",
-            RevealKey::Scale => "Scale",
-            RevealKey::Rotation => "Rotation",
-            RevealKey::Opacity => "Opacity",
-            RevealKey::Anchor => "Anchor Point",
-            RevealKey::Animated => "Animated Properties",
-        }
-    }
 
     /// Whether `prop` of `layer` is the row this key stands for. `Animated`
     /// matches by whether the property has keyframes.
@@ -74,6 +63,7 @@ pub struct PropFilter {
 }
 
 impl PropFilter {
+    #[cfg(test)]
     pub fn keys(&self) -> impl Iterator<Item = RevealKey> + '_ {
         self.keys.iter().copied()
     }
@@ -149,15 +139,12 @@ impl EditorState {
             return;
         };
         let current = self.timeline.prop_filter.get(&layer);
-        match PropFilter::after_press(current, key, additive) {
-            Some(filter) => {
-                self.timeline.prop_filter.insert(layer, filter);
-                self.timeline.expanded.insert(layer);
-            }
-            None => {
-                self.timeline.prop_filter.remove(&layer);
-                self.timeline.expanded.remove(&layer);
-            }
+        if let Some(filter) = PropFilter::after_press(current, key, additive) {
+            self.timeline.prop_filter.insert(layer, filter);
+            self.timeline.expanded.insert(layer);
+        } else {
+            self.timeline.prop_filter.remove(&layer);
+            self.timeline.expanded.remove(&layer);
         }
     }
 
@@ -179,8 +166,8 @@ mod tests {
     use super::*;
     use crate::state::EditorState;
 
-    /// A solid with its opacity animated and nothing else.
-    fn layer_with_animated_opacity() -> Layer {
+    /// A solid; with `animated`, its opacity has a keyframe and nothing else does.
+    fn solid_layer(animated: bool) -> Layer {
         let mut s = EditorState::new(EditorState::untitled());
         let doc = s.history.current().clone();
         let mut settings = doc.meta.settings.new_comp.clone();
@@ -193,12 +180,17 @@ mod tests {
             color: LinearRgba::WHITE,
             index: 0,
         });
-        let layer = s.history.current().comp(comp).unwrap().layers[0].clone();
-        s.execute(AddKeyframe {
-            prop: layer.transform.opacity.id,
-            time: Time::ZERO,
-        });
-        s.history.current().comp(comp).unwrap().layers[0].clone()
+        if animated {
+            let opacity = s.history.current().comp(comp).unwrap().layers[0]
+                .transform
+                .opacity
+                .id;
+            s.execute(AddKeyframe {
+                prop: opacity,
+                time: Time::ZERO,
+            });
+        }
+        Layer::clone(&s.history.current().comp(comp).unwrap().layers[0])
     }
 
     fn only(f: &PropFilter) -> Vec<RevealKey> {
@@ -221,27 +213,27 @@ mod tests {
 
     #[test]
     fn shift_adds_and_removes_one_key_at_a_time() {
-        let a = PropFilter::after_press(None, RevealKey::Position, true).unwrap();
-        let b = PropFilter::after_press(Some(&a), RevealKey::Opacity, true).unwrap();
-        assert_eq!(only(&b), [RevealKey::Position, RevealKey::Opacity]);
-        let c = PropFilter::after_press(Some(&b), RevealKey::Position, true).unwrap();
-        assert_eq!(only(&c), [RevealKey::Opacity]);
+        let first = PropFilter::after_press(None, RevealKey::Position, true).unwrap();
+        let two = PropFilter::after_press(Some(&first), RevealKey::Opacity, true).unwrap();
+        assert_eq!(only(&two), [RevealKey::Position, RevealKey::Opacity]);
+        let one_left = PropFilter::after_press(Some(&two), RevealKey::Position, true).unwrap();
+        assert_eq!(only(&one_left), [RevealKey::Opacity]);
         assert_eq!(
-            PropFilter::after_press(Some(&c), RevealKey::Opacity, true),
+            PropFilter::after_press(Some(&one_left), RevealKey::Opacity, true),
             None,
             "removing the last key hides the layer's rows"
         );
         // A plain press after a Shift build-up replaces the whole set.
-        let d = PropFilter::after_press(Some(&b), RevealKey::Rotation, false).unwrap();
-        assert_eq!(only(&d), [RevealKey::Rotation]);
+        let replaced = PropFilter::after_press(Some(&two), RevealKey::Rotation, false).unwrap();
+        assert_eq!(only(&replaced), [RevealKey::Rotation]);
         // Plain press on one member of a larger set narrows to it.
-        let e = PropFilter::after_press(Some(&b), RevealKey::Position, false).unwrap();
-        assert_eq!(only(&e), [RevealKey::Position]);
+        let narrowed = PropFilter::after_press(Some(&two), RevealKey::Position, false).unwrap();
+        assert_eq!(only(&narrowed), [RevealKey::Position]);
     }
 
     #[test]
     fn each_transform_key_picks_its_own_row() {
-        let layer = layer_with_animated_opacity();
+        let layer = solid_layer(true);
         let t = &layer.transform;
         let want = [
             (RevealKey::Position, t.position.id),
@@ -260,7 +252,7 @@ mod tests {
 
     #[test]
     fn animated_shows_only_rows_with_keyframes() {
-        let layer = layer_with_animated_opacity();
+        let layer = solid_layer(true);
         let f = PropFilter::after_press(None, RevealKey::Animated, false);
         let rows = visible_properties(&layer, f.as_ref());
         assert_eq!(rows.len(), 1);
@@ -277,20 +269,18 @@ mod tests {
 
     #[test]
     fn animated_on_a_layer_without_keyframes_shows_nothing() {
-        let mut layer = layer_with_animated_opacity();
-        // Same layer, but nothing keyed.
-        layer.transform.opacity = voxy_core::Property::builtin(
-            layer.transform.opacity.id,
-            voxy_core::keys::OPACITY,
-            voxy_core::Value::Scalar(1.0),
-        );
+        let layer = solid_layer(false);
         let f = PropFilter::after_press(None, RevealKey::Animated, false);
-        assert!(visible_properties(&layer, f.as_ref()).is_empty());
+        assert_eq!(
+            visible_properties(&layer, f.as_ref()).len(),
+            0,
+            "no keyed row"
+        );
     }
 
     #[test]
     fn no_filter_shows_every_row() {
-        let layer = layer_with_animated_opacity();
+        let layer = solid_layer(true);
         assert_eq!(
             visible_properties(&layer, None).len(),
             layer.properties().len()
@@ -428,6 +418,6 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         });
-        assert!(km.dispatch(&mut input, true, false).is_empty());
+        assert_eq!(km.dispatch(&mut input, true, false), Vec::<Action>::new());
     }
 }

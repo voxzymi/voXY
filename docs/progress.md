@@ -1249,3 +1249,17 @@ items are view state, shortcuts and tooltips, nothing is written to a project.
   "Nothing to show" row when `U` finds no animated property, the tooltip text on
   screen, the left/right/bottom placement of the default panels (only panel
   grouping is asserted).
+- **E1 checks:** `cargo fmt --all --check` clean; `cargo clippy -p voxy-ui
+  --all-targets -D warnings` clean apart from the pre-existing `map_unwrap_or`
+  sites in `voxy-core` (fixed by PR #12) and `needless_range_loop` in
+  `tabs_ui.rs` (allowed with `-A` for this check only); `cargo test -p voxy-ui`
+  334 passed (17 new in `ae_polish`). `Keymap::default().conflicts()` is empty
+  with the 12 new default keys (plain `P S R T A U`, Shift variants).
+- Likely merge-conflict spots with the open UX PRs (all additive appends):
+  `actions.rs` (enum, `ALL`, `def()` arms, a new `shift()` helper beside `cmd()`),
+  `state.rs` (one or-pattern arm at the end of `perform`), `lib.rs` (`mod
+  ae_polish;` after `mod actions;`), `timeline.rs` (`prop_filter` field,
+  the arrow click and the property-row loop in `layer_rows`, both small
+  replacements), `panels.rs` and `graph_editor.rs` (the button tooltips),
+  `app.rs` (Reset Layout body and one import), `assets/tips.toml` (one tip
+  appended), `docs/progress.md` (this section appended).
