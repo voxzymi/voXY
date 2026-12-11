@@ -1244,3 +1244,14 @@ One task per launch; stop after each; gates need owner approval.
 - [ ] G5 (O) Text layers. Design note + GATE.
 - [ ] G6 (O) OFX plugin windows. Design note + GATE.
 - [ ] H1 (O) 3D addendum, only if asked. H2 Alight Motion: on hold.
+
+## Owner decisions log
+
+- **C1 thumbnails note (PR #14): APPROVED** with the recommended answers Q1 to Q10. Build steps T1 to T4 may start; T5 onward waits for PR #11 to merge.
+- **D1 markers note (PR #22): APPROVED** with the recommended answers Q1 to Q7. D2 uses format 0.9.0 and starts after PR #21 (labels, 0.8.0) merges.
+- **F1 shapes note (PR #24): APPROVED** with the recommended answers Q1 to Q8. The shape format version slot is chosen when F2 merges.
+- **G0 order: recommended order accepted**: G1, G3, G2 (mattes first, masks after F2 to F4), G4, G5, G6. G5 and G6 still need their own design note and GATE.
+- **C3 effect position:** new effects go to the bottom of the effect list (applied last), as built.
+- **C5 format 0.8.0 (labels): APPROVED.**
+- **A3:** simplified Rust pin applied (PR #13), no canary or bump workflow.
+- **B3:** still waiting on the owner's description of the yellow and white handles.
