@@ -1213,7 +1213,7 @@ PR (not merged).
 
 ## F2: shape data model, commands, undo, format (done, not merged)
 
-Branch `claude/f2-shape-model`, one PR into `main`. Design: the approved
+Branch `claude/f2-shape-model`, PR #28 into `main`. Design: the approved
 `docs/design-shapes.md` (F1, answers Q1 to Q8 as recommended). Scope is the
 model only: **no rendering (F3), no UI or pen tool (F4), no booleans (F5).**
 
