@@ -1210,3 +1210,25 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## A1 — Clippy fix (`claude/fix-clippy-map-unwrap-or`)
+
+**Done**, PR into `main` opened (not merged; the owner merges).
+
+- All `clippy::map_unwrap_or` sites fixed with the minimal mechanical change
+  (`map_or_default`, no behavior change): the 2 in `voxy-core`
+  (`precomp.rs`, `registry.rs`) plus the 11 in `voxy-am-compat`, `voxy-core`
+  tests, `voxy-ofx-host`, and the sites hidden behind them in `voxy-ui` and
+  `xtask`; one `needless_range_loop` in `voxy-ui` (`tabs_ui.rs`). The sandbox
+  tests also find the plugin library under Cargo 1.100's build layout.
+- Verified locally on Linux with rustc 1.100.1 (the repo needs 1.99):
+  `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings` and `cargo test --workspace` are green; `voxy-render` goldens
+  were run with `VOXY_REQUIRE_GPU=1` on Mesa lavapipe. Windows and macOS are
+  left to CI.
+
+### Found along the way (not fixed)
+
+- `cargo clippy` prints a manifest warning `unused dependency voxy-core` for
+  `crates/voxy-am-compat/Cargo.toml:15` (`cargo::unused_dependencies`). It
+  does not fail the build today, but it will if that lint is ever denied.
