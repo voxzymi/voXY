@@ -83,7 +83,14 @@ Checked against OpenFX 1.5.1, "Packaging OFX Plug-ins".
 ## Host properties (O-A, `voxy_ofx_host::host`)
 
 - API version 1.5, name `org.voxy.voXY`, label `voXY`, version from the
-  crate.
+  crate. Some plugins (Magic Bullet Looks among them) behave differently
+  for hosts they know, so when one acts oddly, start from what it is told.
+  `host::identity()` returns exactly the name, label, version and API
+  version in this property set, and the editor logs it once at start-up
+  and again for each plugin it found ("plugins are told: host name ...",
+  "<plugin> <version> (<bundle>, <context> context) sees host name ...",
+  `tracing` info level). A test checks that the logged identity and the
+  property set cannot drift apart.
 - Contexts: filter, generator, transition and general. Pixel depths: float, short, byte (float preferred). Components:
   RGBA, RGB, Alpha.
 - Multi-resolution, tiles and temporal clip access: yes. Overlays: no
@@ -299,6 +306,16 @@ category: its grouping (or "OpenFX"); description: its description.
   name is refused at mapping time, so the names cannot collide.
 - Hard range from Min/Max unless they are the "no limit" defaults; the
   display range from DisplayMin/Max, kept inside the hard range.
+- **Percentage display guard (B1).** A Scale-type or normalised double is
+  shown as a percentage of its fraction (0.5 is "50 %"). Some plugins use
+  those types for values that are already percentages: Magic Bullet Looks'
+  Strength is a Scale double with a default of 100 and a range of 0 to 100,
+  which showed as "10000.0 %". The unit now stays a percentage only when the
+  default and the display range look like fractions (no component above
+  10 in magnitude; an unbounded "no limit" display range is ignored);
+  otherwise it becomes plain, and the plugin's own numbers are shown and
+  stored as they are. Tests: `tests/mapping.rs`. Real fractions (a Scale of
+  1.0 with display 0 to 2, normalised 0.5) keep the percentage display.
 - Animatable follows `kOfxParamPropAnimates`; secret parameters are
   hidden; labels and hints come from the plugin.
 
@@ -386,6 +403,31 @@ the next chain texture; GPU effects after it continue as usual.
   Edits to parameters the effect does not have are skipped.
 - The plugin's last message that is not a log entry is shown in the
   status bar (errors in the error colour).
+- **Push buttons end to end (B1).** The click goes through the editor
+  (`ofx_param_changed`, no merge key), to the runtime
+  (`OfxRuntime::instance_changed`), over the sandbox protocol
+  (`Request::InstanceChanged`, answered by `Reply::Changed`, protocol
+  version 3), into the plugin's `InstanceChanged`, and the plugin's edits
+  return as one `PluginParamEdits` command. `Reply::Changed` also says
+  whether the plugin handled the change (`kOfxStatOK`) or answered "not
+  interested" (`kOfxStatReplyDefault`). A button that did nothing the user
+  can see (no parameter changed, no message other than log lines) gets a
+  status-bar notice instead of silence: "The plugin received "X", but it
+  does not respond to this button" or "... it changed nothing and sent no
+  message", each followed by "If the button opens a window, voXY cannot
+  show plugin windows yet." (Magic Bullet Looks' main button opens its own
+  window.) A button pressed with no plugin host running, or on an effect
+  that is off or missing at the current time, says so as an error. Tests:
+  `a_button_press_reaches_the_plugin_and_changes_the_document_in_one_undo_step`
+  and `a_button_the_plugin_ignores_gets_a_notice` (real sandbox process and
+  test plugins), the protocol round trip, and a `voxy-ui` test for the
+  no-host message.
+- **What this does not show.** The test plugins prove the host's side: the
+  action is sent, the reply is read, edits apply and undo. They cannot
+  prove what Magic Bullet Looks does on a click (it may need a plugin
+  window, a licence check or an overlay voXY does not provide). That
+  remains for the owner's machine: press a Looks button and read the status
+  bar and the log for the host identity line.
 - Not covered: edits made elsewhere (keyframes in the timeline, undo) do
   not send `InstanceChanged`; plugin edits made outside `InstanceChanged`
   (in Render, for example, which the spec does not allow) are dropped.

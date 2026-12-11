@@ -10,6 +10,11 @@ use crate::props::{PropSet, Values};
 /// The OpenFX API version voXY implements.
 pub const API_VERSION: [i32; 2] = [1, 5];
 
+/// The host's `kOfxPropName`.
+const HOST_NAME: &str = "org.voxy.voXY";
+/// The host's `kOfxPropLabel`.
+const HOST_LABEL: &str = "voXY";
+
 /// The contexts voXY hosts so far. Transition and general join in O-C
 /// (design §6.4).
 pub const CONTEXTS: &[&[u8]] = &[
@@ -47,8 +52,8 @@ pub fn host_props() -> Arc<PropSet> {
         PropSet::consts(&[ofx::kOfxTypeImageEffectHost]),
     );
     p.var_ro(ofx::kOfxPropAPIVersion, Values::Int(API_VERSION.to_vec()));
-    p.ro(ofx::kOfxPropName, Values::strings(&["org.voxy.voXY"]));
-    p.ro(ofx::kOfxPropLabel, Values::strings(&["voXY"]));
+    p.ro(ofx::kOfxPropName, Values::strings(&[HOST_NAME]));
+    p.ro(ofx::kOfxPropLabel, Values::strings(&[HOST_LABEL]));
     p.var_ro(ofx::kOfxPropVersion, Values::Int(crate_version()));
     p.ro(
         ofx::kOfxPropVersionLabel,
@@ -102,6 +107,42 @@ pub fn host_props() -> Arc<PropSet> {
         Values::Int(vec![0, 0]),
     );
     Arc::new(p)
+}
+
+/// What a plugin is told about the host: the name, label and version it
+/// reads from the host property set in `setHost` and Describe. Some plugins
+/// behave differently for hosts they know, so this is what to look at when
+/// one acts oddly in voXY.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostIdentity {
+    /// `kOfxPropName`.
+    pub name: String,
+    /// `kOfxPropLabel`.
+    pub label: String,
+    /// `kOfxPropVersionLabel`.
+    pub version: String,
+    /// `kOfxPropAPIVersion`.
+    pub api: [i32; 2],
+}
+
+impl std::fmt::Display for HostIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "host name \"{}\", label \"{}\", version {} (OpenFX API {}.{})",
+            self.name, self.label, self.version, self.api[0], self.api[1]
+        )
+    }
+}
+
+/// The identity [`host_props`] gives plugins.
+pub fn identity() -> HostIdentity {
+    HostIdentity {
+        name: HOST_NAME.to_owned(),
+        label: HOST_LABEL.to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        api: API_VERSION,
+    }
 }
 
 /// The crate version as `[major, minor, patch]`.

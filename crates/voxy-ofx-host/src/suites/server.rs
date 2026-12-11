@@ -537,10 +537,15 @@ impl Server {
                 time,
             } => {
                 let live = self.live(instance)?;
-                live.inst
+                let handled = live
+                    .inst
                     .param_changed(&param, time)
                     .map_err(|e| failed(e, live.inst.fx.take_messages()))?;
-                Self::done(live)
+                Reply::Changed {
+                    handled,
+                    messages: live.inst.fx.take_messages(),
+                    edits: live.values.take_edits(),
+                }
             }
             // Only expected inside an action, where `Editor::value_at`
             // reads it.

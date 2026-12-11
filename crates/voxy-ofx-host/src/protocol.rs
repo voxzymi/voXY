@@ -17,8 +17,10 @@ use crate::params::{ParamKind, ParamValue};
 use crate::props::{PropSet, Values};
 
 /// Bumped on any incompatible change; `Hello` checks it. 2: parameter
-/// queries at other times (`Reply::ValueAt`, `Request::Value`).
-pub const VERSION: u32 = 2;
+/// queries at other times (`Reply::ValueAt`, `Request::Value`). 3:
+/// `Reply::Changed` answers `InstanceChanged` and says whether the plugin
+/// handled it.
+pub const VERSION: u32 = 3;
 
 /// The largest payload accepted (images travel in shared memory, so frames
 /// stay small).
@@ -302,6 +304,13 @@ pub enum Reply {
     Described(BundleDesc),
     /// The action ran. Carries what the plugin said and changed meanwhile.
     Done {
+        messages: Vec<Message>,
+        edits: Vec<ParamEdit>,
+    },
+    /// `InstanceChanged` ran. `handled` is false when the plugin answered
+    /// "not interested" (`kOfxStatReplyDefault`).
+    Changed {
+        handled: bool,
         messages: Vec<Message>,
         edits: Vec<ParamEdit>,
     },
