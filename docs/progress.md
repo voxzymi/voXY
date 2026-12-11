@@ -1188,8 +1188,33 @@ PR (not merged).
 
 ### Deferred (noted, not in U-F)
 
-- Unifying the bespoke-painted accents (the `const ACCENT` call sites) so the
-  accent preference recolours the whole interface, not just the egui visuals.
+- ~~Unifying the bespoke-painted accents (the `const ACCENT` call sites)~~ —
+  done in C6 (below).
+
+### C6: live accent across all modules (done, built, not skipped)
+
+Re-count showed the gate's premise was out of date: 32 uses of `ACCENT` in 8
+modules (`timeline` 7, `graph_editor` 6, `effects_panel` 4, `project_panel` 3,
+`comp_dialog` 4, `drops` 4, `empty_state` 2, `ease_ui` 2; plus 1 initial
+`apply` in `app.rs`), every one a colour value inside a paint call (stroke,
+fill, `linear_multiply`) with no `const` context and no signature touched. That
+is a mechanical change, so it was built rather than deferred.
+
+- `theme::ACCENT` is now `theme::BRAND_ACCENT` (the default and parse
+  fallback). New `theme::accent()` returns the live accent, held in a
+  process-wide atomic that `theme::apply` sets every frame from the appearance
+  preference. Each call site changed `ACCENT` to `accent()`; nothing else.
+- Tests (`theme.rs`): every theme applies with the brand and a custom accent;
+  `apply` updates `accent()` and the egui selection colour for each theme and
+  back; a source guard fails if any module reintroduces `theme::ACCENT` or a
+  `const ACCENT: Color32`.
+- No project-format or preference-format change.
+- **Unverified visually** (no display here): that every bespoke-painted
+  highlight really recolours on screen after changing the swatch in Settings,
+  and that dark, light and high-contrast all read well with unusual accents.
+- Note: the `0.18` / `0.28` / `0.35` / `0.7` alpha multipliers were tuned for
+  violet; a very light accent on the light theme may look washed out (a
+  follow-up visual check, not changed here).
 
 ## Next, in order (UX overhaul)
 
