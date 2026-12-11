@@ -1210,3 +1210,28 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+# C1: image thumbnails (build, branch `claude/c1-thumbs-build`)
+
+Design note `docs/design-thumbnails.md` (branch `claude/c1-thumbnails-note`)
+approved by the owner with the recommended answers Q1 to Q10. Built on `main`
+only; T5 onward waits for PR #11 (U-G) to merge (Q10).
+
+| Step | Content | State |
+|---|---|---|
+| T1 | `voxy-thumbs` crate: FNV-1a 128 keys, byte LRU, disk cache | done |
+| T2 | Scheduler: want/get/poll, priority, cancel, debounce, workers | pending |
+| T3 | GPU path: own `Compositor`, comps and stills via `render_frame` | pending |
+| T4 | Video posters: own decoders, exact frame with time limit | pending |
+| T5 | Grid tiles + info header (needs #11) | pending |
+| T6 | Hover scrub | pending |
+| T7 | Preferences, Settings, Clear; close the `deferred.md` row | pending |
+| T8 | Effect previews API + sample image | pending |
+
+Notes:
+- `voxy-render` gained only `RENDERER_VERSION` (part of every key).
+- No new third-party dependency (`image`, `serde_json`, `tracing`,
+  `thiserror` are already in the workspace).
+- Clippy: run with `--no-deps` for `voxy-thumbs`; workspace-wide clippy still
+  stops on the pre-existing `map_unwrap_or` sites in `voxy-core` (fixed by
+  PR #12).

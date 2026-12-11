@@ -1,0 +1,31 @@
+[package]
+name = "voxy-thumbs"
+description = "voXY thumbnail service: keys, memory and disk caches, scheduling, GPU rendering (no UI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["video"]
+# Video posters through FFmpeg (voxy-media's `ffmpeg` feature).
+video = ["voxy-media/ffmpeg"]
+
+[dependencies]
+voxy-core.workspace = true
+voxy-media.workspace = true
+voxy-render.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+ffmpeg-next.workspace = true
+tempfile.workspace = true

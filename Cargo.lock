@@ -3958,6 +3958,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "voxy-thumbs"
+version = "0.1.0"
+dependencies = [
+ "ffmpeg-next",
+ "image",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "voxy-core",
+ "voxy-media",
+ "voxy-render",
+]
+
+[[package]]
 name = "voxy-ui"
 version = "0.1.0"
 dependencies = [
