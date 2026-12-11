@@ -14,14 +14,20 @@
 //! - [`memory`]: byte-bounded LRU.
 //! - [`disk`]: bounded on-disk PNG cache in the OS cache folder.
 //! - [`service`]: requests, priorities, cancellation and workers.
+//! - [`gpu`]: the renderer, through `voxy_render::render_frame`.
+//! - `video` (feature `video`): the service's own video decoders.
 
 pub mod disk;
 pub mod fnv;
+pub mod gpu;
 pub mod key;
 pub mod memory;
 pub mod service;
+#[cfg(feature = "video")]
+pub mod video;
 
 pub use disk::{CacheOs, DiskCache, cache_dir_with, default_cache_dir};
+pub use gpu::{GpuThumbRenderer, NoThumbVideo, ThumbVideo};
 pub use key::{
     FileStamp, KeyContext, KeyError, PluginStamp, SizeBucket, ThumbKey, ThumbSource, ThumbSpec,
     ThumbTime, thumb_key,
