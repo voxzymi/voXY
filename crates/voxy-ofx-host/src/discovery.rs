@@ -205,11 +205,12 @@ pub fn missing_binary_reason(bundle: &Path, os: Os, arch: Arch) -> String {
     } else {
         let more = found.len().saturating_sub(SHOWN);
         found.truncate(SHOWN);
-        let mut s = format!("found in Contents: {}", found.join("; "));
-        if more > 0 {
-            s.push_str(&format!("; and {more} more"));
-        }
-        s
+        let tail = if more > 0 {
+            format!("; and {more} more")
+        } else {
+            String::new()
+        };
+        format!("found in Contents: {}{tail}", found.join("; "))
     };
     format!("no binary for this platform: {tried}; {found}")
 }
