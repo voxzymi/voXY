@@ -1210,3 +1210,37 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## Orchestrated queue (see `docs/ORCHESTRATION.md`)
+
+One task per launch; stop after each; gates need owner approval.
+
+- [ ] **A1 (S) — NEXT** Clippy `map_unwrap_or` fix PR (branch `claude/fix-clippy-map-unwrap-or`). GATE: owner merges.
+- [ ] A2 (S) Rebase PR #11 (U-G) onto main after A1, CI per job. GATE: owner merges #11.
+- [ ] A3 (S) Propose pinning the Rust version in CI + monthly bump routine. GATE: owner decision.
+- [ ] B1 (S) Magic Bullet Looks: Strength display mapping, push-button InstanceChanged test, log host name/version.
+- [ ] B2 (S) Plugin discovery messages; explain Topaz "no binary for this platform".
+- [ ] B3 (S) Parametric easing handle mapping. GATE: owner answers first.
+- [ ] C1 (O) Thumbnail service; design note first. GATE: owner approves note.
+- [ ] C2 (S) Effects & Presets browsing + shared search index.
+- [ ] C3 (S) FX Console.
+- [ ] C4 (S) Command palette + shortcuts cheat sheet.
+- [ ] C5 (S) Timeline browsing.
+- [ ] C6 (S) Live accent colour (only if no large refactor).
+- [ ] D1 (O) Markers design note. GATE: owner approves.
+- [ ] D2 (S) Build markers.
+- [ ] E1 (S) design-ux 8.1, 8.3, 8.5.
+- [ ] E2 (S) design-ux 8.2 and 8.4 (two small PRs).
+- [ ] F1 (O) Shape layer design note. GATE: owner approves.
+- [ ] F2 (O) Shape data model, commands, undo, format bump.
+- [ ] F3 (O) Shape rendering + goldens (Linux GPU only).
+- [ ] F4 (S) Pen tool, node editing, shape UI.
+- [ ] F5 (S) Boolean ops + path animation rules.
+- [ ] G0 (S) Audit of existing export/audio/masks/text features. GATE: owner picks G1–G6 order.
+- [ ] G1 (O) Export pipeline.
+- [ ] G2 (O) Masks and track mattes.
+- [ ] G3 (S) Parent backdrop, viewport picking.
+- [ ] G4 (S) Precomp audio mixing.
+- [ ] G5 (O) Text layers. Design note + GATE.
+- [ ] G6 (O) OFX plugin windows. Design note + GATE.
+- [ ] H1 (O) 3D addendum, only if asked. H2 Alight Motion: on hold.
