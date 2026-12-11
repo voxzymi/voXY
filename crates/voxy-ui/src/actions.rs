@@ -170,8 +170,8 @@ const FX_CONSOLE_DEFAULT: &[KeyboardShortcut] = fx_console_default(cfg!(target_o
 /// it) and Ctrl+Space is the "previous input source" switch whenever more
 /// than one keyboard layout is enabled; the shortcut editor also cannot
 /// capture a literal Ctrl on a Mac. Cmd+Shift+Space has no system meaning.
-/// Known clashes of the Windows/Linux default: input-method editors (IBus,
-/// Fcitx, the Windows Chinese/Japanese/Korean IMEs) use Ctrl+Space to toggle
+/// Known clashes of the Windows/Linux default: input-method editors (`IBus`,
+/// `Fcitx`, the Windows Chinese/Japanese/Korean IMEs) use Ctrl+Space to toggle
 /// input mode and may swallow it; the shortcut can be rebound in
 /// Edit > Keyboard Shortcuts.
 pub const fn fx_console_default(mac: bool) -> &'static [KeyboardShortcut] {

@@ -1321,6 +1321,19 @@ must be retargeted to `main` after #18 merges. Task C3 of
   covered through `activate_on` with an explicit list; the console uses the
   selection as it grows.
 
+### Found along the way (C3)
+
+- The app has a single layer selection (`EditorState::selection:
+  Option<LayerId>`); there is no multi-select in the timeline yet, so "all
+  selected layers" is exercised only through `fx_console::activate_on` with an
+  explicit list. Not started.
+- The shortcut editor's capture (`shortcut_editor::captured`) drops a literal
+  Ctrl on a Mac, so a Mac user cannot bind Ctrl+Space (or any Ctrl chord)
+  there. Not changed.
+- Clippy on Rust 1.100 still needs `-A clippy::map_unwrap_or` (fixed by PR #12)
+  and `-A clippy::needless_range_loop` (`tabs_ui.rs:116`); both are pre-existing
+  and were allowed for the C3 run only.
+
 ## Next, in order (UX overhaul)
 
 1. **U-E — preferences foundation** — **complete** (see the U-E section above;

@@ -520,7 +520,7 @@ mod tests {
         }
         // Ranking does not depend on the case of the query.
         assert_eq!(names(&f.rows("GBLUR")), names(&f.rows("gblur")));
-        assert!(f.rows("zzzqqq").is_empty());
+        assert_eq!(f.rows("zzzqqq"), []);
     }
 
     #[test]
@@ -675,7 +675,7 @@ mod tests {
         assert!(s.history.undo());
         assert_eq!(effects_of(&s, layers[0]).len(), 1, "one apply per step");
         assert!(s.history.undo());
-        assert!(effects_of(&s, layers[0]).is_empty());
+        assert_eq!(effects_of(&s, layers[0]), Vec::<String>::new());
     }
 
     #[test]
@@ -728,7 +728,7 @@ mod tests {
             console.notice.as_deref(),
             Some(crate::effects_browse::NOT_INSTALLED)
         );
-        assert!(effects_of(&s, layers[0]).is_empty());
+        assert_eq!(effects_of(&s, layers[0]), Vec::<String>::new());
     }
 
     // ------------------------------------------------------ drawing, keys
@@ -853,7 +853,7 @@ mod tests {
         for preset in crate::actions::KeymapPreset::ALL {
             let mut km = Keymap::default();
             preset.apply(&mut km);
-            assert!(km.conflicts().is_empty());
+            assert!(km.conflicts().is_empty(), "{preset:?} conflicts");
             assert_eq!(km.bindings(Action::EffectConsole), here);
         }
     }
