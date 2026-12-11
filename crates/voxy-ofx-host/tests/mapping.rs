@@ -302,3 +302,118 @@ fn base64_is_standard_and_strict() {
         assert_eq!(base64_decode(bad), None, "{bad}");
     }
 }
+
+/// A double parameter that declares `double_type`, with the given default
+/// and display range, mapped through `effect_def`.
+fn double_unit_of(
+    double_type: &str,
+    coordinates: Option<&str>,
+    default: f64,
+    display: Option<(f64, f64)>,
+) -> Unit {
+    let s = |v: &str| Prop::String(vec![v.into()]);
+    let mut props = vec![
+        ("OfxParamPropDoubleType", s(double_type)),
+        ("OfxParamPropDefault", Prop::Double(vec![default])),
+    ];
+    if let Some(c) = coordinates {
+        props.push(("OfxParamPropDefaultCoordinateSystem", s(c)));
+    }
+    if let Some((lo, hi)) = display {
+        props.push(("OfxParamPropDisplayMin", Prop::Double(vec![lo])));
+        props.push(("OfxParamPropDisplayMax", Prop::Double(vec![hi])));
+        props.push(("OfxParamPropMin", Prop::Double(vec![lo])));
+        props.push(("OfxParamPropMax", Prop::Double(vec![hi])));
+    }
+    let desc = plugin(vec![param("p", ParamKind::Double, props)]);
+    effect_def(&desc, Path::new("m.ofx"), 0)
+        .unwrap()
+        .param("p")
+        .unwrap()
+        .desc
+        .unit
+}
+
+/// A percentage-looking parameter (Magic Bullet Looks' "Strength" showed
+/// "10000.0 %"): a Scale or normalised double whose default or display
+/// range is already on a 0 to 100 scale is shown as its own number, while
+/// real fractions keep their percentage display.
+#[test]
+fn percent_units_only_apply_to_fraction_like_values() {
+    const SCALE: &str = "OfxParamDoubleTypeScale";
+    const PLAIN: &str = "OfxParamDoubleTypePlain";
+    const NORMALISED: &str = "OfxParamCoordinatesNormalised";
+
+    // Scale: 1.0 is 100 %. Up to 1000 % is a plausible multiplier.
+    assert_eq!(double_unit_of(SCALE, None, 1.0, None), Unit::Factor);
+    assert_eq!(
+        double_unit_of(SCALE, None, 1.0, Some((0.0, 4.0))),
+        Unit::Factor
+    );
+    assert_eq!(
+        double_unit_of(SCALE, None, 10.0, Some((0.0, 10.0))),
+        Unit::Factor,
+        "10 is the largest multiplier still shown as a percentage"
+    );
+    // A 0 to 100 "Strength": by default, by display range, or both.
+    assert_eq!(double_unit_of(SCALE, None, 100.0, None), Unit::None);
+    assert_eq!(
+        double_unit_of(SCALE, None, 100.0, Some((0.0, 100.0))),
+        Unit::None
+    );
+    assert_eq!(
+        double_unit_of(SCALE, None, 0.5, Some((0.0, 100.0))),
+        Unit::None,
+        "the display range alone shows the plugin's scale"
+    );
+    assert_eq!(
+        double_unit_of(SCALE, None, 50.0, Some((-100.0, 100.0))),
+        Unit::None
+    );
+    // Normalised coordinates run 0 to 1.
+    assert_eq!(
+        double_unit_of(PLAIN, Some(NORMALISED), 0.5, Some((0.0, 1.0))),
+        Unit::Normalized
+    );
+    assert_eq!(
+        double_unit_of(PLAIN, Some(NORMALISED), 100.0, Some((0.0, 100.0))),
+        Unit::None
+    );
+    // Types that were never percentages are untouched.
+    assert_eq!(
+        double_unit_of(PLAIN, None, 100.0, Some((0.0, 100.0))),
+        Unit::None
+    );
+    assert_eq!(
+        double_unit_of("OfxParamDoubleTypeAngle", None, 270.0, Some((0.0, 360.0))),
+        Unit::Degrees
+    );
+    assert_eq!(
+        double_unit_of("OfxParamDoubleTypeXAbsolute", None, 960.0, None),
+        Unit::Pixels
+    );
+}
+
+/// The vector forms follow the same rule per component.
+#[test]
+fn percent_units_check_every_component() {
+    let s = |v: &str| Prop::String(vec![v.into()]);
+    let unit = |default: Vec<f64>| {
+        let desc = plugin(vec![param(
+            "v",
+            ParamKind::Double2D,
+            vec![
+                ("OfxParamPropDoubleType", s("OfxParamDoubleTypeScale")),
+                ("OfxParamPropDefault", Prop::Double(default)),
+            ],
+        )]);
+        effect_def(&desc, Path::new("m.ofx"), 0)
+            .unwrap()
+            .param("v")
+            .unwrap()
+            .desc
+            .unit
+    };
+    assert_eq!(unit(vec![1.0, 2.0]), Unit::Factor);
+    assert_eq!(unit(vec![1.0, 100.0]), Unit::None);
+}
