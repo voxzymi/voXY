@@ -1208,5 +1208,19 @@ PR (not merged).
    newer-than-supported and marker-free projects keep their version. A short
    marker note (what is stored, migration, tests) comes first. Approved in
    principle; the format change still wants the owner's explicit sign-off.
+   - **D1 (markers design note): written, awaiting owner approval.** See
+     [`design-markers.md`](design-markers.md): composition markers only (time,
+     optional duration, name, comment, C5 label color), stored as an optional
+     `markers` array on each composition, format **0.9.0 written only when a
+     marker exists** (files are written at the highest version of any feature
+     they use; older builds refuse newer files), four commands with one undo
+     step each, ruler + markers panel + next/previous + snapping. Open
+     questions (recommended answer in brackets): Q1 version 0.9.0 after PR #21
+     merges [yes]; Q2 layer markers [not in D2, child markers on precomp bars
+     instead]; Q3 where snapping applies [drops, marker drags, layer move/trim,
+     playhead scrub; on, 8 pt, Shift inverts]; Q4 child markers under time
+     remap [not shown]; Q5 colors [the 9 C5 label colors + none]; Q6 keys [`M`,
+     `Shift+M`, `Ctrl/Cmd+Shift+M`]; Q7 markers past a shortened end [kept,
+     hidden]. **D2 is BLOCKED until the owner approves.**
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
