@@ -20,7 +20,13 @@ pub const PACKAGE_EXTENSION: &str = "voxyz";
 /// Value of the envelope's `format` field.
 pub const FORMAT_ID: &str = "voxy-project";
 /// The format version this build writes, and the newest it reads.
-pub const FORMAT_VERSION: Version = Version::new(0, 7, 0);
+pub const FORMAT_VERSION: Version = Version::new(0, 8, 0);
+/// The version written for a document whose newest feature is a layer label
+/// color.
+const LABELS_VERSION: Version = Version::new(0, 8, 0);
+/// The version written for a document whose newest feature is effects, blend
+/// modes, adjustment layers or LUT assets.
+const EFFECTS_VERSION: Version = Version::new(0, 7, 0);
 /// The version written for a document whose newest feature is parametric
 /// easing.
 const PARAMETRIC_VERSION: Version = Version::new(0, 6, 0);
@@ -83,6 +89,7 @@ struct EnvelopeIn {
 
 /// The lowest format version that can represent `doc`:
 ///
+/// - 0.8.0 if any layer has a label color;
 /// - 0.7.0 if any layer has effects (including placeholders for effects
 ///   this build does not know), a blend mode other than Normal, or is an
 ///   adjustment layer;
@@ -94,6 +101,13 @@ struct EnvelopeIn {
 /// openable by older builds, which refuse (rather than misread) the files
 /// that need a newer version.
 pub fn required_version(doc: &Document) -> Version {
+    let labels = doc
+        .comps
+        .values()
+        .any(|comp| comp.layers.iter().any(|layer| layer.label.is_some()));
+    if labels {
+        return LABELS_VERSION;
+    }
     let effects = doc.comps.values().any(|comp| {
         comp.layers.iter().any(|layer| {
             !layer.effects.is_empty()
@@ -103,7 +117,7 @@ pub fn required_version(doc: &Document) -> Version {
     });
     let luts = doc.assets.iter().any(|a| a.kind == crate::AssetKind::Lut);
     if effects || luts {
-        return FORMAT_VERSION;
+        return EFFECTS_VERSION;
     }
     let parametric = doc.comps.values().any(|comp| {
         comp.layers.iter().any(|layer| {
@@ -205,6 +219,8 @@ pub fn from_json_resolved(
     // - 0.6.0 → 0.7.0: only adds the optional layer field `effects`, blend
     //   modes other than `normal`, the `adjustment` layer kind and the
     //   effect parameter value types `layer`, `curve` and `asset`; no
+    //   rewrite.
+    // - 0.7.0 → 0.8.0: only adds the optional layer field `label`; no
     //   rewrite.
     let env: EnvelopeIn = serde_json::from_str(json)?;
     let mut project = env.project;
