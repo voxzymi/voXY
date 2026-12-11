@@ -414,7 +414,10 @@ impl Builder<'_> {
                 }
                 Nested::OutsideChild | Nested::Missing => return None,
             },
-            EvaluatedContent::Adjustment => return None,
+            // Adjustment layers have no pixels of their own. Shape layers
+            // are evaluated but not rendered until F3 (vello coverage,
+            // design-shapes §6): they draw nothing.
+            EvaluatedContent::Adjustment | EvaluatedContent::Shape { .. } => return None,
         })
     }
 
@@ -830,6 +833,18 @@ impl Fnv {
                 self.u32(11);
                 self.u64(a.map_or(u64::MAX, voxy_core::AssetId::raw));
             }
+            Value::Path(path) => {
+                self.u32(12);
+                self.u32(u32::from(path.closed()));
+                self.u64(path.len() as u64);
+                for n in path.nodes() {
+                    for v in [n.point, n.tan_in, n.tan_out] {
+                        self.f64(v.x);
+                        self.f64(v.y);
+                    }
+                    self.u32(u32::from(n.smooth));
+                }
+            }
         }
     }
 }
@@ -907,6 +922,53 @@ mod tests {
             time: Time::ZERO,
             prop: opacity,
             value: Value::Scalar(0.0),
+        }
+        .apply(&mut doc)
+        .unwrap();
+        let eval = evaluate(&doc, comp, Time::ZERO).unwrap();
+        assert_eq!(
+            RenderPlan::build(&eval, &RenderSettings::default()).draws,
+            []
+        );
+    }
+
+    /// Until F3 renders them, shape layers (with or without effects) plan
+    /// no draws and never panic.
+    #[test]
+    fn shape_layers_draw_nothing_yet() {
+        use voxy_core::command::{AddEffect, AddShapeLayer};
+        let mut doc = Document::with_comp("Plan", CompSettings::default());
+        let comp = doc.main_comp.unwrap();
+        AddShapeLayer {
+            comp,
+            template: voxy_core::ShapeTemplate::Ellipse {
+                center: DVec2::ZERO,
+                size: DVec2::new(100.0, 50.0),
+            },
+            name: None,
+            index: 0,
+        }
+        .apply(&mut doc)
+        .unwrap();
+        let eval = evaluate(&doc, comp, Time::ZERO).unwrap();
+        assert!(matches!(
+            eval.layers[0].content,
+            voxy_core::EvaluatedContent::Shape { .. }
+        ));
+        assert_eq!(
+            RenderPlan::build(&eval, &RenderSettings::default()).draws,
+            []
+        );
+        let layer = doc.main().unwrap().layers[0].id;
+        AddEffect {
+            layer,
+            index: None,
+            def: voxy_core::registry::builtins()
+                .latest(&voxy_core::EffectTypeId::new(
+                    voxy_core::registry::ids::BOX_BLUR,
+                ))
+                .unwrap()
+                .clone(),
         }
         .apply(&mut doc)
         .unwrap();

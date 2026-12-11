@@ -1,0 +1,197 @@
+{
+  "format": "voxy-project",
+  "format_version": "0.6.0",
+  "generator": "voXY 0.1.0",
+  "project": {
+    "meta": {
+      "name": "Shape-free",
+      "working_space": "linear",
+      "settings": {
+        "new_comp": {
+          "name": "Comp",
+          "width": 1920,
+          "height": 1080,
+          "pixel_aspect": {
+            "num": 1,
+            "den": 1
+          },
+          "frame_rate": {
+            "num": 30,
+            "den": 1
+          },
+          "duration": 7056000000,
+          "background": {
+            "r": 0.0,
+            "g": 0.0,
+            "b": 0.0,
+            "a": 1.0
+          },
+          "start_offset": 0,
+          "drop_frame": false,
+          "preview_resolution": "full"
+        }
+      }
+    },
+    "assets": [],
+    "comps": [
+      {
+        "id": 1,
+        "name": "Main",
+        "width": 1920,
+        "height": 1080,
+        "frame_rate": {
+          "num": 30,
+          "den": 1
+        },
+        "duration": 7056000000,
+        "background": {
+          "id": 2,
+          "key": "comp.background",
+          "static": {
+            "type": "color",
+            "value": {
+              "r": 0.0,
+              "g": 0.0,
+              "b": 0.0,
+              "a": 1.0
+            }
+          }
+        },
+        "layers": [
+          {
+            "id": 3,
+            "name": "Solid 1",
+            "kind": {
+              "type": "solid",
+              "color": {
+                "id": 4,
+                "key": "solid.color",
+                "static": {
+                  "type": "color",
+                  "value": {
+                    "r": 0.2,
+                    "g": 0.4,
+                    "b": 0.6,
+                    "a": 1.0
+                  }
+                }
+              },
+              "size": {
+                "id": 5,
+                "key": "solid.size",
+                "static": {
+                  "type": "vec2",
+                  "value": [
+                    1920.0,
+                    1080.0
+                  ]
+                }
+              }
+            },
+            "in_point": 0,
+            "out_point": 7056000000,
+            "start_offset": 0,
+            "transform": {
+              "anchor": {
+                "id": 6,
+                "key": "transform.anchor",
+                "static": {
+                  "type": "vec2",
+                  "value": [
+                    960.0,
+                    540.0
+                  ]
+                }
+              },
+              "position": {
+                "id": 7,
+                "key": "transform.position",
+                "keyframed": [
+                  {
+                    "time": 0,
+                    "value": {
+                      "type": "vec2",
+                      "value": [
+                        960.0,
+                        540.0
+                      ]
+                    },
+                    "interp": {
+                      "spring": {
+                        "frequency": 2.5,
+                        "damping": 7.0,
+                        "overshoot": 0.0
+                      }
+                    },
+                    "ease_in": [
+                      0.6666666666666666,
+                      0.6666666666666666
+                    ],
+                    "ease_out": [
+                      0.42,
+                      0.0
+                    ]
+                  },
+                  {
+                    "time": 1411200000,
+                    "value": {
+                      "type": "vec2",
+                      "value": [
+                        300.0,
+                        120.0
+                      ]
+                    },
+                    "interp": "linear",
+                    "ease_in": [
+                      0.58,
+                      1.0
+                    ],
+                    "ease_out": [
+                      0.3333333333333333,
+                      0.3333333333333333
+                    ]
+                  }
+                ]
+              },
+              "scale": {
+                "id": 8,
+                "key": "transform.scale",
+                "static": {
+                  "type": "vec2",
+                  "value": [
+                    1.0,
+                    1.0
+                  ]
+                }
+              },
+              "rotation": {
+                "id": 9,
+                "key": "transform.rotation",
+                "static": {
+                  "type": "scalar",
+                  "value": 0.0
+                }
+              },
+              "opacity": {
+                "id": 10,
+                "key": "transform.opacity",
+                "static": {
+                  "type": "scalar",
+                  "value": 1.0
+                }
+              }
+            },
+            "blend_mode": "normal",
+            "flags": {
+              "visible": true,
+              "locked": false
+            }
+          }
+        ]
+      }
+    ],
+    "folders": [],
+    "main_comp": 1,
+    "next_id": 11
+  }
+}

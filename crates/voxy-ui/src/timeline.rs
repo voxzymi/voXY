@@ -468,6 +468,7 @@ fn bar_color(layer: &Layer, time: Time) -> Color32 {
         LayerKind::Precomp { .. } => Color32::from_rgb(170, 120, 60),
         LayerKind::Placeholder { .. } => Color32::from_rgb(110, 110, 110),
         LayerKind::Adjustment => Color32::from_rgb(150, 150, 175),
+        LayerKind::Shape { .. } => Color32::from_rgb(90, 160, 110),
     }
 }
 
@@ -695,6 +696,7 @@ pub(crate) fn value_text(v: &Value) -> String {
         Value::Asset(Some(id)) => id.to_string(),
         Value::Layer(None) | Value::Asset(None) => "none".to_owned(),
         Value::Curve(c) => format!("{} points", c.points().len()),
+        Value::Path(p) => format!("{} nodes", p.len()),
     }
 }
 

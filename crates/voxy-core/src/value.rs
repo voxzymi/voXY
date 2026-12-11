@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::LinearRgba;
 use crate::id::{AssetId, LayerId};
+use crate::path::PathValue;
 
 /// A property value.
 ///
@@ -17,6 +18,10 @@ use crate::id::{AssetId, LayerId};
 /// [`Value::Layer`], [`Value::Curve`] and [`Value::Asset`] are effect
 /// parameters (format 0.7.0). They never interpolate: a keyframed one holds
 /// its value until the next key.
+///
+/// [`Value::Path`] is a bezier path of a shape layer (shape format
+/// version). It keyframes as one value and morphs between keys
+/// ([`PathValue::morph`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Value {
@@ -34,6 +39,8 @@ pub enum Value {
     Curve(Arc<Curve>),
     /// A reference to an asset (for example a LUT file), or none.
     Asset(Option<AssetId>),
+    /// A bezier path (shape layers).
+    Path(Arc<PathValue>),
 }
 
 /// The type of a [`Value`].
@@ -51,6 +58,7 @@ pub enum ValueKind {
     Layer,
     Curve,
     Asset,
+    Path,
 }
 
 impl Value {
@@ -67,6 +75,7 @@ impl Value {
             Value::Layer(_) => ValueKind::Layer,
             Value::Curve(_) => ValueKind::Curve,
             Value::Asset(_) => ValueKind::Asset,
+            Value::Path(_) => ValueKind::Path,
         }
     }
 
@@ -79,14 +88,15 @@ impl Value {
             Value::Vec2(v) => v.is_finite(),
             Value::Vec3(v) => v.is_finite(),
             Value::Color(c) => c.is_finite(),
-            // A curve's points are validated finite when it is built.
+            // Curves and paths are validated finite when they are built.
             Value::Bool(_)
             | Value::Int(_)
             | Value::Enum(_)
             | Value::String(_)
             | Value::Layer(_)
             | Value::Curve(_)
-            | Value::Asset(_) => true,
+            | Value::Asset(_)
+            | Value::Path(_) => true,
         }
     }
 
@@ -107,6 +117,13 @@ impl Value {
     pub fn as_color(&self) -> Option<LinearRgba> {
         match *self {
             Value::Color(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn as_path(&self) -> Option<&Arc<PathValue>> {
+        match self {
+            Value::Path(p) => Some(p),
             _ => None,
         }
     }

@@ -6,8 +6,9 @@ use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
 use crate::effect::EffectInstance;
-use crate::id::{AssetId, CompId, EffectId, LayerId, PropId};
+use crate::id::{AssetId, CompId, EffectId, LayerId, PropId, ShapeItemId};
 use crate::property::{Property, keys};
+use crate::shape_layer::ShapeItem;
 use crate::time::Time;
 use crate::value::Value;
 
@@ -47,6 +48,18 @@ impl Transform {
             scale: Property::builtin(next_id(), keys::SCALE, Value::Vec2(DVec2::ONE)),
             rotation: Property::builtin(next_id(), keys::ROTATION, Value::Scalar(0.0)),
             opacity: Property::builtin(next_id(), keys::OPACITY, Value::Scalar(1.0)),
+        }
+    }
+
+    /// A shape item's transform (keys `shape.transform.*`): anchor and
+    /// position at `position`, unscaled, unrotated and opaque.
+    pub fn shape_item(next_id: &mut impl FnMut() -> PropId, position: DVec2) -> Self {
+        Transform {
+            anchor: Property::builtin(next_id(), keys::SHAPE_ANCHOR, Value::Vec2(DVec2::ZERO)),
+            position: Property::builtin(next_id(), keys::SHAPE_POSITION, Value::Vec2(position)),
+            scale: Property::builtin(next_id(), keys::SHAPE_SCALE, Value::Vec2(DVec2::ONE)),
+            rotation: Property::builtin(next_id(), keys::SHAPE_ROTATION, Value::Scalar(0.0)),
+            opacity: Property::builtin(next_id(), keys::SHAPE_OPACITY, Value::Scalar(1.0)),
         }
     }
 
@@ -145,6 +158,13 @@ pub enum LayerKind {
     /// Stands in for a source that was removed from the project (format
     /// 0.4.0). Draws a neutral placeholder at the remembered size.
     Placeholder { was: PlaceholderInfo },
+    /// Vector shapes: a flat list of items, index 0 drawn on top (the shape
+    /// format version, `persist::SHAPES_VERSION`). The layer has no
+    /// intrinsic size; item geometry is in layer-local pixels.
+    Shape {
+        #[serde(default)]
+        items: Vec<ShapeItem>,
+    },
 }
 
 impl LayerKind {
@@ -156,6 +176,7 @@ impl LayerKind {
             LayerKind::Precomp { .. } => "Precomp",
             LayerKind::Placeholder { .. } => "Placeholder",
             LayerKind::Adjustment => "Adjustment",
+            LayerKind::Shape { .. } => "Shape",
         }
     }
 
@@ -174,7 +195,10 @@ impl LayerKind {
                 Some(SourceRef::Asset(*asset))
             }
             LayerKind::Precomp { comp, .. } => Some(SourceRef::Comp(*comp)),
-            LayerKind::Solid { .. } | LayerKind::Placeholder { .. } | LayerKind::Adjustment => None,
+            LayerKind::Solid { .. }
+            | LayerKind::Placeholder { .. }
+            | LayerKind::Adjustment
+            | LayerKind::Shape { .. } => None,
         }
     }
 }
@@ -338,7 +362,9 @@ impl Layer {
     }
 
     /// Every editable property of the layer: transform first, then the
-    /// layer kind's, then each effect's parameters in stack order.
+    /// layer kind's (for a shape layer, each item's in list order, see
+    /// [`ShapeItem::properties`]), then each effect's parameters in stack
+    /// order.
     /// Placeholder effects' parameters are not included (they are
     /// read-only).
     pub fn properties(&self) -> Vec<&Property> {
@@ -352,6 +378,11 @@ impl Layer {
                 time_remap: Some(remap),
                 ..
             } => out.push(remap),
+            LayerKind::Shape { items } => {
+                for item in items {
+                    out.extend(item.properties());
+                }
+            }
             _ => {}
         }
         for fx in &self.effects {
@@ -372,6 +403,11 @@ impl Layer {
                 time_remap: Some(remap),
                 ..
             } => out.push(remap),
+            LayerKind::Shape { items } => {
+                for item in items {
+                    out.extend(item.properties_mut());
+                }
+            }
             _ => {}
         }
         for fx in &mut self.effects {
@@ -386,6 +422,27 @@ impl Layer {
 
     pub fn effect_mut(&mut self, id: EffectId) -> Option<&mut EffectInstance> {
         self.effects.iter_mut().find(|e| e.id == id)
+    }
+
+    /// The shape items of a shape layer (empty for other kinds).
+    pub fn shape_items(&self) -> &[ShapeItem] {
+        match &self.kind {
+            LayerKind::Shape { items } => items,
+            _ => &[],
+        }
+    }
+
+    /// A shape item of this layer.
+    pub fn shape_item(&self, id: ShapeItemId) -> Option<&ShapeItem> {
+        self.shape_items().iter().find(|i| i.id == id)
+    }
+
+    /// A shape item of this layer, mutably.
+    pub fn shape_item_mut(&mut self, id: ShapeItemId) -> Option<&mut ShapeItem> {
+        match &mut self.kind {
+            LayerKind::Shape { items } => items.iter_mut().find(|i| i.id == id),
+            _ => None,
+        }
     }
 
     pub fn property_mut(&mut self, id: PropId) -> Option<&mut Property> {

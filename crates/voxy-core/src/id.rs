@@ -67,3 +67,8 @@ define_id!(
     FolderId,
     "folder"
 );
+define_id!(
+    /// Identifies a [`crate::ShapeItem`] in a shape layer.
+    ShapeItemId,
+    "shape-item"
+);

@@ -59,7 +59,8 @@ pub fn content_size(content: &EvaluatedContent) -> Option<DVec2> {
         EvaluatedContent::Image { size, .. }
         | EvaluatedContent::Video { size, .. }
         | EvaluatedContent::Placeholder { size } => *size,
-        EvaluatedContent::Adjustment => None,
+        // Shape bounds arrive with rendering (F3); not pickable until then.
+        EvaluatedContent::Adjustment | EvaluatedContent::Shape { .. } => None,
     }
 }
 
