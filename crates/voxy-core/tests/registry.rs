@@ -266,3 +266,78 @@ mod resolve {
         assert_eq!(a["project"], b["project"]);
     }
 }
+
+/// C2: the registry feeds the shared search index.
+mod search {
+    use std::sync::Arc;
+
+    use voxy_core::EffectTypeId;
+    use voxy_core::effect::{OfxContext, OfxInstanceData};
+    use voxy_core::registry::{
+        Category, EffectDef, EffectOrigin, EffectRegistry, EffectSpace, builtin_keywords, ids,
+    };
+    use voxy_core::search::Mode;
+
+    #[test]
+    fn every_builtin_has_search_keywords() {
+        for def in EffectRegistry::with_builtins().latest_all() {
+            assert!(
+                !builtin_keywords(def.type_id.as_str()).is_empty(),
+                "{} has no keywords",
+                def.type_id.as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn the_index_finds_builtins_by_name_category_and_keyword() {
+        let index = EffectRegistry::with_builtins().search_index();
+        let first = |q: &str| index.find(q, Mode::Substring).first().map(|e| e.id.clone());
+        assert_eq!(first("gaussian").as_deref(), Some(ids::GAUSSIAN_BLUR));
+        // A keyword: no built-in is called "green screen".
+        assert_eq!(first("green screen").as_deref(), Some(ids::CHROMA_KEY));
+        assert_eq!(first("bloom").as_deref(), Some(ids::GLOW));
+        // A category: everything under "Blur" is found, blurs first.
+        let blurs = index.find("blur", Mode::Substring);
+        assert!(blurs.len() >= 5);
+        assert!(blurs[..5].iter().all(|e| e.category == "Blur"));
+        assert_eq!(index.find("zzzz-no-such", Mode::Substring).len(), 0);
+    }
+
+    #[test]
+    fn a_plugin_is_found_by_its_group_path_and_identifier() {
+        let mut reg = EffectRegistry::with_builtins();
+        reg.register(EffectDef {
+            type_id: EffectTypeId::new("ofx:org.example.Soften"),
+            version: 1,
+            name: "Soften".into(),
+            category: Category::Plugin("Filter/Blur".into()),
+            description: "".into(),
+            params: Arc::new([]),
+            groups: Arc::new([]),
+            space: EffectSpace::Working,
+            seeded: false,
+            origin: EffectOrigin::Ofx {
+                binary: "soften.ofx".into(),
+                index: 0,
+                plugin: OfxInstanceData {
+                    plugin: "org.example.Soften".into(),
+                    version: [1, 0],
+                    context: OfxContext::Filter,
+                    bundle: None,
+                },
+            },
+        })
+        .unwrap();
+        let index = reg.search_index();
+        let found = |q: &str| {
+            index
+                .find(q, Mode::Substring)
+                .iter()
+                .any(|e| e.id == "ofx:org.example.Soften")
+        };
+        assert!(found("soften"));
+        assert!(found("filter"), "a part of its group path");
+        assert!(found("org.example"), "its identifier");
+    }
+}

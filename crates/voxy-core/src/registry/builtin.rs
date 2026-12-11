@@ -56,6 +56,59 @@ pub mod ids {
     pub const DISPLACEMENT_MAP: &str = "voxy.distort.displacement_map";
 }
 
+/// Words that find a built-in effect besides its name and category: common
+/// synonyms and the names other editors use for the same thing. Every
+/// built-in has at least one (a test checks), so adding an effect means
+/// adding its words here.
+pub fn keywords(type_id: &str) -> &'static [&'static str] {
+    match type_id {
+        ids::GAUSSIAN_BLUR => &["soften", "smooth", "defocus", "feather"],
+        ids::BOX_BLUR => &["soften", "average", "fast blur"],
+        ids::DIRECTIONAL_BLUR => &["motion blur", "smear", "streak"],
+        ids::RADIAL_BLUR => &["spin blur", "rotational", "twirl"],
+        ids::ZOOM_BLUR => &["radial zoom", "speed lines", "push"],
+        ids::BRIGHTNESS_CONTRAST => &["lighten", "darken", "exposure", "tone"],
+        ids::EXPOSURE => &["stops", "brighten", "lighten", "darken", "gamma"],
+        ids::INVERT => &["negative", "reverse", "flip colors"],
+        ids::TINT => &["recolor", "duotone", "map black and white", "colorize"],
+        ids::HUE_SATURATION => &["hue", "saturation", "lightness", "colorize", "vibrance"],
+        ids::LEVELS => &["histogram", "black point", "white point", "gamma", "tone"],
+        ids::POSTERIZE => &["quantize", "reduce colors", "bands", "steps"],
+        ids::CURVES => &["tone curve", "rgb curves", "contrast", "grade"],
+        ids::COLOR_BALANCE => &["lift gamma gain", "shadows midtones highlights", "grade"],
+        ids::GRADIENT_MAP => &["duotone", "tritone", "recolor", "map"],
+        ids::LUT => &["look up table", "cube", "3d lut", "grade", "look"],
+        ids::VIGNETTE => &["dark corners", "edges", "frame", "falloff"],
+        ids::PIXELATE => &["mosaic", "blocks", "8-bit", "censor"],
+        ids::GRAIN => &["noise", "film", "texture", "dither"],
+        ids::CHROMATIC_ABERRATION => &["rgb split", "fringing", "glitch", "lens"],
+        ids::DROP_SHADOW => &["shadow", "cast shadow", "depth", "offset"],
+        ids::INNER_SHADOW => &["shadow", "inset", "depth", "emboss"],
+        ids::GLOW => &["bloom", "halo", "light", "shine", "neon"],
+        ids::STROKE => &["outline", "border", "edge", "contour"],
+        ids::CHROMA_KEY => &[
+            "green screen",
+            "blue screen",
+            "key color",
+            "remove background",
+        ],
+        ids::LUMA_KEY => &["luminance key", "brightness key", "matte", "remove black"],
+        ids::MATTE_CHOKER => &["shrink matte", "grow matte", "spill", "edge cleanup"],
+        ids::TRANSFORM => &["position", "scale", "rotate", "anchor", "skew", "opacity"],
+        ids::MIRROR => &["reflect", "flip", "symmetry", "kaleidoscope"],
+        ids::WAVE => &["warp", "ripple", "sine", "undulate", "flag"],
+        ids::RIPPLE => &["water", "concentric", "pond", "shockwave"],
+        ids::BULGE => &["lens", "magnify", "pinch", "fisheye", "spherize"],
+        ids::TILE => &["repeat", "pattern", "grid", "offset", "wrap"],
+        ids::CROSSFADE => &["dissolve", "fade", "mix", "cross dissolve"],
+        ids::WIPE => &["reveal", "edge", "linear wipe", "mask"],
+        ids::SLIDE => &["push", "move", "slide in", "slide out"],
+        ids::ZOOM => &["scale", "zoom in", "zoom out", "push in"],
+        ids::DISPLACEMENT_MAP => &["distort", "warp", "refract", "heat haze"],
+        _ => &[],
+    }
+}
+
 /// Every built-in definition, in no particular order.
 pub fn builtin_definitions() -> Vec<EffectDef> {
     vec![
