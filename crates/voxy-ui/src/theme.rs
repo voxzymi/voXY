@@ -126,7 +126,7 @@ mod tests {
         for theme in Theme::ALL {
             apply(&ctx, theme, custom);
             assert_eq!(accent(), custom, "{theme:?}");
-            assert_eq!(ctx.style().visuals.selection.stroke.color, custom);
+            assert_eq!(ctx.global_style().visuals.selection.stroke.color, custom);
             apply(&ctx, theme, BRAND_ACCENT);
             assert_eq!(accent(), BRAND_ACCENT, "{theme:?}");
         }
