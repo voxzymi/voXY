@@ -1203,6 +1203,19 @@ PR (not merged).
    when a project contains shapes, older builds refusing it as
    newer-than-supported) and the **owner's approval before any code**. Text
    layers remain deferred (`deferred.md`).
+   - **F1 (shape layer design note): written, awaiting owner approval.**
+     `docs/design-shapes.md` (branch `claude/f1-shapes-note`, docs only).
+     F2 to F5 are **blocked** until the owner approves it. Open questions,
+     with the recommended answers:
+     Q1 flat item list, each item with its own fill and stroke (groups
+     later); Q2 morph with differing node counts by midpoint subdivision of
+     the longest segments, index correspondence plus "Set First Vertex";
+     Q3 shapes under effects rasterized at `k ×` layer scale, `k` from the
+     world scale clamped 1 to 4; Q4 dashes in v1, gradients later; Q5 the
+     format version is a slot chosen when F2 merges, and a file is written
+     at the highest version of any feature it uses; Q6 goldens on Linux
+     lavapipe only; Q7 Convert to Path on an animated primitive bakes the
+     current frame only; Q8 live (non-destructive) boolean operations.
 4. **Markers (in U-H)** — build with a project-format bump **written only when a
    project contains markers**, so older builds refuse those files as
    newer-than-supported and marker-free projects keep their version. A short
