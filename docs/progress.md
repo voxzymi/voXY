@@ -1209,6 +1209,10 @@ is a mechanical change, so it was built rather than deferred.
   back; a source guard fails if any module reintroduces `theme::ACCENT` or a
   `const ACCENT: Color32`.
 - No project-format or preference-format change.
+- Checked: `cargo fmt --all --check` clean; `cargo test -p voxy-ui` 319 pass
+  (4 in `theme`). **Not run:** `clippy -D warnings` and a `voxy-app` build, the
+  shared disk filled up mid-build (ENOSPC from other agents' target dirs); CI
+  must confirm them. `voxy-app` never referenced `ACCENT`.
 - **Unverified visually** (no display here): that every bespoke-painted
   highlight really recolours on screen after changing the swatch in Settings,
   and that dark, light and high-contrast all read well with unusual accents.
