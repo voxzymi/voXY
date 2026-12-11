@@ -1210,3 +1210,31 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## C1 — image thumbnails: design note written, awaiting owner approval (GATE)
+
+[`design-thumbnails.md`](design-thumbnails.md) proposes a new `voxy-thumbs`
+crate (no egui; `voxy-core` untouched): a lazy, cancellable thumbnail service
+that renders footage, compositions and effect previews through
+`voxy_render::render_frame` on its own `Compositor`, with visible-only
+requests, a byte-bounded memory LRU and a bounded on-disk PNG cache in the OS
+cache folder, plus hover scrub for video and compositions. No project-format
+change. Written against `main` plus PR #11 (U-G, not yet merged). **Build is
+blocked until the owner approves the note.** No feature code yet.
+
+### Open questions for C1 (recommended answer in bold)
+
+1. Crate: **new `voxy-thumbs`** (not a module in `voxy-render`).
+2. Video poster frame: **min(1 s, 10% of duration)**.
+3. Composition time: **grid = work-area start (disk-cached); info header =
+   open tab's current time (memory only)**.
+4. Disk cache: **512 MB default, OS cache folder, shared across projects**,
+   adjustable, with Clear.
+5. Hover scrub: **16 keyframe-snapped positions, cached in memory and on disk**.
+6. OpenFX in thumbnails: **yes, lowest priority, 2 s limit per job, pref to
+   turn off**.
+7. Effect previews: **built-in sample image, on hover only; service API in C1,
+   Effects-panel hook with C2**.
+8. Cache-key hash: **in-tree 128-bit FNV-1a, no new dependency**.
+9. List / Compact views: **icons only for now**.
+10. Order: **T1–T4 (no UI) right after approval; T5 onward after #11 merges**.
