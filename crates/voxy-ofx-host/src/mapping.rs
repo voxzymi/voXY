@@ -111,6 +111,38 @@ fn double_unit(p: &PropList) -> Unit {
     }
 }
 
+/// The largest value a fraction-like parameter (shown as a percentage) may
+/// have in its default or display range. Past it, the plugin is plainly
+/// using its own scale (0 to 100, say), and multiplying by 100 for display
+/// would show "10000 %".
+const MAX_FRACTION: f64 = 10.0;
+
+/// Keeps a percentage unit ([`Unit::Factor`], [`Unit::Normalized`]) only if
+/// the default and the display range look like fractions; otherwise the
+/// plugin's own numbers are shown as they are.
+///
+/// OpenFX says a Scale-type double is a multiplier and a normalised
+/// coordinate runs 0 to 1, but plugins also declare Scale (or normalised)
+/// parameters that hold percentages (a "Strength" of 0 to 100).
+fn percent_guard(unit: Unit, default: &Value, display: Option<(f64, f64)>) -> Unit {
+    if !matches!(unit, Unit::Factor | Unit::Normalized) {
+        return unit;
+    }
+    let comps: Vec<f64> = match default {
+        Value::Scalar(v) => vec![*v],
+        Value::Vec2(v) => vec![v.x, v.y],
+        Value::Vec3(v) => vec![v.x, v.y, v.z],
+        _ => Vec::new(),
+    };
+    let finite = |v: f64| v.is_finite() && v.abs() < f64::MAX / 2.0;
+    let display = display.into_iter().flat_map(|(a, b)| [a, b]);
+    let too_big = comps
+        .into_iter()
+        .chain(display)
+        .any(|v| finite(v) && v.abs() > MAX_FRACTION);
+    if too_big { Unit::None } else { unit }
+}
+
 /// The parameter's default as a plugin value.
 fn default_param_value(d: &ParamDesc) -> ParamValue {
     let p = &d.props;
@@ -518,15 +550,16 @@ fn param_def(
         _ => default,
     };
     let (unit, hard, soft) = match d.kind {
-        ParamKind::Double | ParamKind::Double2D | ParamKind::Double3D => (
-            double_unit(p),
-            numeric_range(p, ofx::kOfxParamPropMin, ofx::kOfxParamPropMax),
-            numeric_range(
+        ParamKind::Double | ParamKind::Double2D | ParamKind::Double3D => {
+            let hard = numeric_range(p, ofx::kOfxParamPropMin, ofx::kOfxParamPropMax);
+            let soft = numeric_range(
                 p,
                 ofx::kOfxParamPropDisplayMin,
                 ofx::kOfxParamPropDisplayMax,
-            ),
-        ),
+            );
+            let unit = percent_guard(double_unit(p), &default, soft);
+            (unit, hard, soft)
+        }
         ParamKind::Integer | ParamKind::Integer2D | ParamKind::Integer3D => (
             Unit::None,
             numeric_range(p, ofx::kOfxParamPropMin, ofx::kOfxParamPropMax),

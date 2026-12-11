@@ -67,10 +67,32 @@ pub fn start(extra: &[PathBuf], blocked: Vec<(String, String)>) -> OfxStartup {
         Some(path) => runtime.scan_cached(&bundles, path),
         None => runtime.scan(&bundles),
     };
+    log_host_identity(&result.definitions);
     out.definitions = result.definitions;
     out.problems.extend(result.problems);
     out.runtime = Some(Arc::new(runtime));
     out
+}
+
+/// Logs what the plugins are told about the host, once, and each plugin
+/// found with it. Some plugins act differently for hosts they know, so
+/// this is the first thing to check when one misbehaves.
+fn log_host_identity(definitions: &[EffectDef]) {
+    use voxy_core::registry::EffectOrigin;
+    let host = voxy_ofx_host::host::identity();
+    tracing::info!("OpenFX: plugins are told: {host}");
+    for def in definitions {
+        if let EffectOrigin::Ofx { plugin, .. } = &def.origin {
+            tracing::info!(
+                "OpenFX: {} {}.{} ({:?}, {:?} context) sees {host}",
+                plugin.plugin,
+                plugin.version[0],
+                plugin.version[1],
+                plugin.bundle.as_deref().unwrap_or("?"),
+                plugin.context,
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -160,5 +182,24 @@ mod tests {
         state.retry_ofx(&t);
         assert!(state.effect_errors.is_empty());
         assert!(state.redraw);
+    }
+
+    /// A push button with no plugin host behind it says so in the status bar
+    /// instead of doing nothing; a parameter edit stays quiet.
+    #[test]
+    fn a_button_without_a_plugin_host_says_so() {
+        let mut state = EditorState::new(EditorState::untitled());
+        let (layer, effect) = (voxy_core::LayerId(1), voxy_core::EffectId(2));
+        state.ofx_param_changed(layer, effect, "go", None, "Go");
+        let status = state.status.take().expect("a status message");
+        assert!(status.is_error);
+        assert!(
+            status.text.contains("\"Go\"") && status.text.contains("not running"),
+            "{}",
+            status.text
+        );
+        let merge = voxy_core::command::set_property_merge_key(voxy_core::PropId(3));
+        state.ofx_param_changed(layer, effect, "go", Some(merge), "Plugin Edit");
+        assert!(state.status.is_none(), "an edit is not a button");
     }
 }

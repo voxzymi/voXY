@@ -582,6 +582,194 @@ fn a_push_button_returns_the_plugins_edits_and_messages() {
     assert_eq!(none.changes, vec![]);
 }
 
+/// A document with one solid layer; returns it with the layer and its
+/// composition.
+fn doc_with_layer() -> (voxy_core::History, voxy_core::LayerId, voxy_core::CompId) {
+    use voxy_core::command::AddSolidLayer;
+    use voxy_core::{CompSettings, Document, History, LinearRgba};
+    let doc = Document::with_comp(
+        "Buttons",
+        CompSettings {
+            width: 64,
+            height: 36,
+            ..CompSettings::default()
+        },
+    );
+    let comp = doc.main_comp.unwrap();
+    let mut h = History::new(doc);
+    h.execute(AddSolidLayer {
+        comp,
+        name: None,
+        color: LinearRgba::new(1.0, 0.5, 0.25, 1.0),
+        index: 0,
+    })
+    .unwrap();
+    let layer = h.current().comp(comp).unwrap().layers[0].id;
+    (h, layer, comp)
+}
+
+/// The effect `id` of `layer` at `time`, as the renderer would hand it to
+/// a plugin.
+fn evaluated(
+    h: &voxy_core::History,
+    comp: voxy_core::CompId,
+    layer: voxy_core::LayerId,
+) -> EvaluatedEffect {
+    let eval = voxy_core::evaluate(h.current(), comp, voxy_core::Time::ZERO).unwrap();
+    eval.layers
+        .iter()
+        .find(|l| l.id == layer)
+        .unwrap()
+        .effects
+        .first()
+        .cloned()
+        .expect("the layer has an enabled effect")
+}
+
+fn gain_of(h: &voxy_core::History, layer: voxy_core::LayerId) -> Value {
+    h.current().find_layer(layer).unwrap().1.effects[0]
+        .param("gain")
+        .unwrap()
+        .value_at(voxy_core::Time::ZERO)
+}
+
+/// Pressing a push button end to end (the editor's click handler does these
+/// steps): the plugin hears `InstanceChanged` through the real sandbox, what
+/// it changes comes back as edits, one undo step applies them to the
+/// document, and a button that does nothing gets a notice instead of
+/// silence.
+#[test]
+fn a_button_press_reaches_the_plugin_and_changes_the_document_in_one_undo_step() {
+    use voxy_core::command::{AddEffect, PluginParamEdits};
+    use voxy_core::{FrameRate, Time};
+    let tmp = tempfile::tempdir().unwrap();
+    let bundle = common::bundle(tmp.path());
+    let rt = OfxRuntime::new(Path::new(EXE), tmp.path(), Timeouts::default()).unwrap();
+    let scan = rt.scan(std::slice::from_ref(&bundle));
+    let def = scan
+        .definitions
+        .iter()
+        .find(|d| d.type_id == plugin_type("org.voxy.test.Lag"))
+        .unwrap();
+
+    let (mut h, layer, comp) = doc_with_layer();
+    h.execute(AddEffect {
+        layer,
+        index: None,
+        def: Arc::new(def.clone()),
+    })
+    .unwrap();
+    let effect = h.current().find_layer(layer).unwrap().1.effects[0].id;
+    let before = gain_of(&h, layer);
+    let Value::Scalar(start) = before else {
+        panic!("gain is a scalar")
+    };
+    let rate = FrameRate::FPS_24;
+
+    // The click: send the new values, hear back what the plugin did.
+    let fx = evaluated(&h, comp, layer);
+    let change = rt
+        .instance_changed(&fx, DVec2::new(64.0, 36.0), "double")
+        .unwrap();
+    assert!(change.handled, "the plugin handled the button");
+    assert_eq!(change.button_notice("Double"), None, "it did something");
+    assert_eq!(
+        change.visible_message().map(|m| m.text.as_str()),
+        Some("Gain doubled")
+    );
+
+    // Its edits are one undo step of their own.
+    let edits = change.edits(rate, Time::ZERO);
+    assert_eq!(edits.len(), 1);
+    h.execute(PluginParamEdits {
+        layer,
+        effect,
+        edits,
+        label: "Double".into(),
+        merge: None,
+    })
+    .unwrap();
+    assert_eq!(gain_of(&h, layer), Value::Scalar(start * 2.0));
+    assert!(h.undo());
+    assert_eq!(
+        gain_of(&h, layer),
+        before,
+        "one undo restores it, and the effect is still there"
+    );
+
+    // The renderer's next frame sees the plugin's value after a redo.
+    assert!(h.redo());
+    let fx = evaluated(&h, comp, layer);
+    assert!(
+        fx.params
+            .contains(&(Arc::from("gain"), Value::Scalar(start * 2.0)))
+    );
+}
+
+/// A button the plugin does nothing with is reported, in both ways a
+/// plugin can do nothing: handling the change without effect, or declining
+/// it (`kOfxStatReplyDefault`).
+#[test]
+fn a_button_the_plugin_ignores_gets_a_notice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bundle = common::bundle(tmp.path());
+    let rt = OfxRuntime::new(Path::new(EXE), tmp.path(), Timeouts::default()).unwrap();
+    let scan = rt.scan(std::slice::from_ref(&bundle));
+    let size = DVec2::new(3.0, 2.0);
+    let at_defaults = |plugin: &str, id: u64| {
+        let def = scan
+            .definitions
+            .iter()
+            .find(|d| d.type_id == plugin_type(plugin))
+            .unwrap();
+        EvaluatedEffect {
+            id: EffectId(id),
+            type_id: def.type_id.clone(),
+            version: 1,
+            params: def
+                .params
+                .iter()
+                .map(|p| (Arc::from(&*p.name), p.desc.default.clone()))
+                .collect(),
+            matte: None,
+            frame: 0,
+            layer_progress: 0.0,
+            timeline: None,
+        }
+    };
+
+    // Lag handles InstanceChanged, but only its "double" button does anything.
+    let lag = at_defaults("org.voxy.test.Lag", 1);
+    let quiet = rt.instance_changed(&lag, size, "gain").unwrap();
+    assert!(quiet.handled);
+    assert_eq!(quiet.changes, vec![]);
+    let notice = quiet.button_notice("Gain").unwrap();
+    assert!(
+        notice.contains("\"Gain\"") && notice.contains("changed nothing"),
+        "{notice}"
+    );
+    assert!(notice.contains("plugin windows"), "{notice}");
+
+    // Blur has no InstanceChanged handler at all: the plugin declines.
+    let blur = at_defaults("org.voxy.test.Blur", 2);
+    let declined = rt.instance_changed(&blur, size, "size").unwrap();
+    assert!(!declined.handled, "kOfxStatReplyDefault is not handling");
+    assert_eq!(declined.changes, vec![]);
+    let notice = declined.button_notice("Size").unwrap();
+    assert!(notice.contains("does not respond"), "{notice}");
+
+    // A plugin that only logs has done nothing the user can see.
+    let mut logged = quiet.clone();
+    logged.messages.push(voxy_ofx_host::effect::Message {
+        kind: voxy_ofx_host::effect::MessageKind::Log,
+        id: None,
+        text: "internal".into(),
+    });
+    assert!(logged.button_notice("Gain").is_some());
+    logged.messages[0].kind = voxy_ofx_host::effect::MessageKind::Message;
+    assert_eq!(logged.button_notice("Gain"), None);
+}
+
 #[test]
 fn renders_in_a_sequence_are_announced_to_the_plugin() {
     let tmp = tempfile::tempdir().unwrap();

@@ -674,8 +674,10 @@ impl Instance<'_> {
     }
 
     /// `InstanceChanged` for a parameter the user edited, wrapped in
-    /// `Begin/EndInstanceChanged`.
-    pub fn param_changed(&self, name: &str, time: f64) -> Result<(), DriverError> {
+    /// `Begin/EndInstanceChanged`. Returns whether the plugin handled the
+    /// change (`kOfxStatOK`), as opposed to answering `kOfxStatReplyDefault`
+    /// ("not interested").
+    pub fn param_changed(&self, name: &str, time: f64) -> Result<bool, DriverError> {
         self.set_time(time);
         let reason = || {
             let a = Args::new();
@@ -695,7 +697,7 @@ impl Instance<'_> {
         );
         let r = self.call(ofx::kOfxActionInstanceChanged, Some(&ins), None);
         self.call(ofx::kOfxActionEndInstanceChanged, Some(&reason()), None)?;
-        r.map(|_| ())
+        r.map(|r| matches!(r, Reply::Handled))
     }
 
     /// The parameter's type, for callers mapping parameters.

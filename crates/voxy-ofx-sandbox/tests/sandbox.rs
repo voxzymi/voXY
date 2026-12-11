@@ -233,13 +233,17 @@ fn a_bundle_describes_and_renders_out_of_process() {
             .all(|(a, b)| (a - b).abs() < 1e-6)
     );
 
-    let Reply::Done { messages, .. } = s.ask(&Request::InstanceChanged {
+    let Reply::Changed {
+        messages, handled, ..
+    } = s.ask(&Request::InstanceChanged {
         instance: 1,
         param: "gain".into(),
         time: 0.0,
-    }) else {
+    })
+    else {
         panic!()
     };
+    assert!(handled);
     assert_eq!(
         (messages[0].kind, messages[0].text.as_str()),
         (MessageKind::Log, "gain changed")

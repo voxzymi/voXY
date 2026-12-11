@@ -1210,3 +1210,42 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## B1: Magic Bullet Looks issues (branch `claude/b1-magic-bullet-fixes`)
+
+- **(a) Done.** "Strength 10000.0 %": Looks declares Strength as a Scale
+  double already on a 0 to 100 scale, and voXY multiplied it by 100 for the
+  percentage display. A percentage unit is now kept only when the default
+  and display range look like fractions (`percent_guard` in `mapping.rs`).
+  Tests in `crates/voxy-ofx-host/tests/mapping.rs`.
+- **(b) Done.** The button click sends `InstanceChanged` end to end
+  (editor, runtime, sandbox protocol v3 `Reply::Changed`, plugin). A button
+  that did nothing visible gets a status-bar notice (with a hint that voXY
+  cannot show plugin windows yet). Tests with the real sandbox process and
+  test plugins in `crates/voxy-ofx-sandbox/tests/runtime.rs`, plus protocol
+  and `voxy-ui` tests. The click-to-edits steps moved into
+  `InstanceChange::edits` / `visible_message` / `button_notice` so they are
+  testable without the UI.
+- **(c) Done.** `host::identity()` is the single source of the host name,
+  label and version in the property set; the editor logs it at start-up and
+  per plugin found. Test: `crates/voxy-ofx-host/tests/host_identity.rs`.
+- Notes in `docs/ofx-host.md` (host properties, mapping, changes and plugin
+  edits).
+- **Unverified, for the owner's machine:** real Magic Bullet Looks (the test
+  plugins cannot show what it does on a click, whether it needs a window or
+  a licence, or how it reacts to the host name). Press a Looks button, read
+  the status bar, and check the log for the host identity line.
+- Checks: `cargo fmt --check`; tests green for voxy-ofx-host, voxy-ofx-sandbox
+  and voxy-ui; clippy `-D warnings` on those three crates with
+  `-A clippy::map_unwrap_or` (pre-existing, fixed by PR #12) and
+  `-A clippy::needless_range_loop` (pre-existing in `voxy-ui/src/tabs_ui.rs`).
+
+### Found along the way (B1)
+
+- `voxy-ui/src/tabs_ui.rs:116` trips `clippy::needless_range_loop` on Rust
+  1.100 (not touched here).
+- `cargo test -p voxy-ofx-host -p voxy-ofx-sandbox -p voxy-ui` in one
+  invocation can fail the three `voxy-ofx-sandbox` `client` tests on a fresh
+  target directory ("the test-plugin library is built with the tests"): the
+  test plugin `cdylib` is not built yet. Building it first
+  (`cargo build -p voxy-ofx-testplugins`) or re-running fixes it.

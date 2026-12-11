@@ -1257,10 +1257,18 @@ impl EditorState {
         merge: Option<voxy_core::command::MergeKey>,
         label: &str,
     ) {
-        use voxy_core::command::{PluginEdit, PluginParamEdits};
+        use voxy_core::command::PluginParamEdits;
         use voxy_ofx_host::effect::MessageKind;
-        use voxy_ofx_host::runtime::PluginChange;
+        // A button press is the only caller without a merge key; the user
+        // should hear why it did nothing. A parameter edit that cannot be
+        // sent is not worth a message (the effect shows its own error).
+        let button = merge.is_none();
         let Some(rt) = self.ofx.clone() else {
+            if button {
+                self.error(format!(
+                    "\"{label}\" did nothing: the OpenFX plugin host is not running."
+                ));
+            }
             return;
         };
         let doc = self.history.current().clone();
@@ -1280,6 +1288,11 @@ impl EditorState {
             .flat_map(|l| &l.effects)
             .find(|e| e.id == effect)
         else {
+            if button {
+                self.error(format!(
+                    "\"{label}\" did nothing: the effect is off, or missing at this time."
+                ));
+            }
             return;
         };
         let size = doc
@@ -1293,26 +1306,7 @@ impl EditorState {
                 return;
             }
         };
-        let at = |frame: Option<f64>| frame.map_or(self.time, |f| rate.time_of_frame(f));
-        let edits: Vec<PluginEdit> = change
-            .changes
-            .into_iter()
-            .map(|c| match c {
-                PluginChange::Set { name, frame, value } => PluginEdit::Set {
-                    name,
-                    time: at(frame),
-                    value,
-                },
-                PluginChange::DeleteKey { name, frame } => PluginEdit::RemoveKey {
-                    name,
-                    time: at(Some(frame)),
-                },
-                PluginChange::DeleteAllKeys { name } => PluginEdit::RemoveAllKeys {
-                    name,
-                    time: self.time,
-                },
-            })
-            .collect();
+        let edits = change.edits(rate, self.time);
         if !edits.is_empty() {
             self.execute(PluginParamEdits {
                 layer,
@@ -1322,13 +1316,16 @@ impl EditorState {
                 merge,
             });
         }
-        // The last message that is not a log entry is shown.
-        if let Some(m) = change.messages.iter().rfind(|m| m.kind != MessageKind::Log) {
+        // The last message that is not a log entry is shown; a button the
+        // plugin ignored says so.
+        if let Some(m) = change.visible_message() {
             if matches!(m.kind, MessageKind::Error | MessageKind::Fatal) {
                 self.error(m.text.clone());
             } else {
                 self.info(m.text.clone());
             }
+        } else if let Some(notice) = button.then(|| change.button_notice(label)).flatten() {
+            self.info(notice);
         }
         self.redraw = true;
     }

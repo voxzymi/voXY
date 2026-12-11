@@ -216,7 +216,7 @@ fn a_plugin_runs_through_its_whole_life() {
             frames.output.to_rgba()
         );
 
-        inst.param_changed("gain", 0.0).unwrap();
+        assert!(inst.param_changed("gain", 0.0).unwrap(), "handled");
         let msgs = inst.fx.take_messages();
         assert_eq!(msgs.len(), 1);
         assert_eq!(

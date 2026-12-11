@@ -68,11 +68,18 @@ fn frames_round_trip() {
         edits: vec![],
     };
     write_frame(&mut buf, &reply).unwrap();
+    let changed = Reply::Changed {
+        handled: false,
+        messages: vec![],
+        edits: vec![],
+    };
+    write_frame(&mut buf, &changed).unwrap();
     let mut r = Cursor::new(buf);
     for want in requests() {
         assert_eq!(read_frame::<Request, _>(&mut r).unwrap(), want);
     }
     assert_eq!(read_frame::<Reply, _>(&mut r).unwrap(), reply);
+    assert_eq!(read_frame::<Reply, _>(&mut r).unwrap(), changed);
     assert!(
         matches!(read_frame::<Request, _>(&mut r), Err(FrameError::Io(_))),
         "end of stream"

@@ -12,10 +12,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use voxy_core::command::PluginEdit;
 use voxy_core::external::{AUTO_PARAM, CLIP_PARAM_PREFIX, CpuFrame, ExternalEffects, Region};
 use voxy_core::glam::DVec2;
 use voxy_core::registry::EffectDef;
-use voxy_core::{EffectId, EffectTypeId, EvaluatedEffect, Value};
+use voxy_core::{EffectId, EffectTypeId, EvaluatedEffect, FrameRate, Time, Value};
 
 use crate::cache::{BinaryKey, DescribeCache};
 use crate::client::{Blocked, Blocklist, Sandbox, SandboxError, Timeouts};
@@ -316,8 +317,65 @@ pub enum PluginChange {
 /// What a plugin did in `InstanceChanged`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct InstanceChange {
+    /// False when the plugin answered "not interested"
+    /// (`kOfxStatReplyDefault`) instead of handling the change.
+    pub handled: bool,
     pub changes: Vec<PluginChange>,
     pub messages: Vec<crate::effect::Message>,
+}
+
+impl InstanceChange {
+    /// What the plugin changed, as edits for the document at `now` (a change
+    /// without a time of its own happens now).
+    pub fn edits(&self, rate: FrameRate, now: Time) -> Vec<PluginEdit> {
+        let at = |frame: Option<f64>| frame.map_or(now, |f| rate.time_of_frame(f));
+        self.changes
+            .iter()
+            .map(|c| match c {
+                PluginChange::Set { name, frame, value } => PluginEdit::Set {
+                    name: name.clone(),
+                    time: at(*frame),
+                    value: value.clone(),
+                },
+                PluginChange::DeleteKey { name, frame } => PluginEdit::RemoveKey {
+                    name: name.clone(),
+                    time: at(Some(*frame)),
+                },
+                PluginChange::DeleteAllKeys { name } => PluginEdit::RemoveAllKeys {
+                    name: name.clone(),
+                    time: now,
+                },
+            })
+            .collect()
+    }
+
+    /// The last message that is not a log entry: what the user is shown.
+    pub fn visible_message(&self) -> Option<&crate::effect::Message> {
+        self.messages
+            .iter()
+            .rfind(|m| m.kind != crate::effect::MessageKind::Log)
+    }
+
+    /// What to tell the user after they pressed the push button `label`,
+    /// when nothing they can see happened: no parameter changed and the
+    /// plugin sent no message. `None` when the plugin did something.
+    ///
+    /// Real plugins often open their own window from a button; voXY cannot
+    /// show plugin windows yet, so the text says so instead of leaving a
+    /// dead button.
+    pub fn button_notice(&self, label: &str) -> Option<String> {
+        if !self.changes.is_empty() || self.visible_message().is_some() {
+            return None;
+        }
+        let why = if self.handled {
+            "it changed nothing and sent no message"
+        } else {
+            "it does not respond to this button"
+        };
+        Some(format!(
+            "The plugin received \"{label}\", but {why}. If the button opens a window, voXY cannot show plugin windows yet."
+        ))
+    }
 }
 
 fn entry(bundle: &Path, p: &PluginDesc) -> PluginEntry {
@@ -724,7 +782,12 @@ impl Inner {
                 },
             )?;
             Ok(match reply {
-                Reply::Done { messages, edits } => Ok(InstanceChange {
+                Reply::Changed {
+                    handled,
+                    messages,
+                    edits,
+                } => Ok(InstanceChange {
+                    handled,
                     changes: edits
                         .into_iter()
                         .filter_map(|e| plugin_change(entry, e, size))
