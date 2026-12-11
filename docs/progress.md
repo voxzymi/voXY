@@ -1220,7 +1220,7 @@ only; T5 onward waits for PR #11 (U-G) to merge (Q10).
 | Step | Content | State |
 |---|---|---|
 | T1 | `voxy-thumbs` crate: FNV-1a 128 keys, byte LRU, disk cache | done |
-| T2 | Scheduler: want/get/poll, priority, cancel, debounce, workers | pending |
+| T2 | Scheduler: want/get/poll, priority, cancel, debounce, workers | done |
 | T3 | GPU path: own `Compositor`, comps and stills via `render_frame` | pending |
 | T4 | Video posters: own decoders, exact frame with time limit | pending |
 | T5 | Grid tiles + info header (needs #11) | pending |
@@ -1230,6 +1230,12 @@ only; T5 onward waits for PR #11 (U-G) to merge (Q10).
 
 Notes:
 - `voxy-render` gained only `RENDERER_VERSION` (part of every key).
+- T2 simplification: the note's 1 render + 2 decode + 1 disk threads are
+  `ThumbPrefs::workers` (default 2) general workers; the GPU renderer
+  serializes its renders behind one lock, and disk reads/writes run on the
+  workers under the cache's mutex. The disk cache opens (and scans) on the
+  first worker use, never on the UI thread. `poll(max)` caps uploads per
+  frame (the UI passes 8 in T5).
 - No new third-party dependency (`image`, `serde_json`, `tracing`,
   `thiserror` are already in the workspace).
 - Clippy: run with `--no-deps` for `voxy-thumbs`; workspace-wide clippy still
