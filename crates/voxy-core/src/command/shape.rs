@@ -31,7 +31,9 @@ fn items_mut(doc: &mut Document, layer: LayerId) -> Result<&mut Vec<ShapeItem>, 
     let l = doc.layer_mut(layer).ok_or_else(|| not_found(layer))?;
     match &mut l.kind {
         LayerKind::Shape { items } => Ok(items),
-        _ => Err(CommandError::Invalid(format!("{layer} is not a shape layer"))),
+        _ => Err(CommandError::Invalid(format!(
+            "{layer} is not a shape layer"
+        ))),
     }
 }
 
@@ -536,12 +538,14 @@ impl PathEdit {
                 }
             })
         };
-        let rebuild = |nodes: Vec<PathNode>, closed: bool| {
-            PathValue::new(closed, nodes).map_err(invalid)
-        };
+        let rebuild =
+            |nodes: Vec<PathNode>, closed: bool| PathValue::new(closed, nodes).map_err(invalid);
         let mut nodes = path.nodes().to_vec();
         match self {
-            PathEdit::MoveNodes { nodes: which, delta } => {
+            PathEdit::MoveNodes {
+                nodes: which,
+                delta,
+            } => {
                 check(which)?;
                 for (i, n) in nodes.iter_mut().enumerate() {
                     if which.contains(&i) {
@@ -678,10 +682,8 @@ impl Command for ConvertToPath {
                 dropped += 1;
             }
             let path = item.path_at(self.time);
-            let geometry = Geometry::from_template(
-                &mut || doc.alloc_id(),
-                &ShapeTemplate::Path(path),
-            );
+            let geometry =
+                Geometry::from_template(&mut || doc.alloc_id(), &ShapeTemplate::Path(path));
             item_mut(doc, self.layer, id)?.geometry = geometry;
         }
         if dropped > 0 {
