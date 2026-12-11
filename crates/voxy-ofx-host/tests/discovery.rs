@@ -8,7 +8,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use voxy_ofx_host::discovery::{
-    Arch, FoundBundle, Os, arch_dirs, bundle_binaries, is_bundle_name, roots, scan,
+    Arch, FoundBundle, Os, arch_dirs, bundle_binaries, is_bundle_name, missing_binary_reason,
+    roots, scan,
 };
 
 fn env(vars: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
@@ -149,4 +150,30 @@ fn scan_recurses_skips_at_names_and_stops_at_bundles() {
         ],
         "sorted, skipping @ names, each folder once"
     );
+}
+
+#[test]
+fn a_missing_binary_names_the_expected_path_and_what_was_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let b = dir.path().join("Topaz Video AI.ofx.bundle");
+    std::fs::create_dir_all(b.join("Contents/Windows-x64")).unwrap();
+    std::fs::write(b.join("Contents/Windows-x64/Topaz Video AI.ofx"), b"x").unwrap();
+    std::fs::write(b.join("Contents/Info.plist"), b"x").unwrap();
+    let why = missing_binary_reason(&b, Os::Windows, Arch::X86_64);
+    let expected = b.join("Contents/Win64/Topaz Video AI.ofx");
+    assert!(why.starts_with("no binary for this platform"), "{why}");
+    assert!(why.contains(&expected.display().to_string()), "{why}");
+    assert!(why.contains("Windows-x64/ [Topaz Video AI.ofx]"), "{why}");
+    assert!(why.contains("Info.plist"), "{why}");
+}
+
+#[test]
+fn a_bundle_without_contents_says_so_and_mac_lists_both_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let b = dir.path().join("X.ofx.bundle");
+    std::fs::create_dir_all(&b).unwrap();
+    let why = missing_binary_reason(&b, Os::Mac, Arch::X86_64);
+    assert!(why.contains("Contents/MacOS/X.ofx"), "{why}");
+    assert!(why.contains("Contents/MacOS-x86-64/X.ofx"), "{why}");
+    assert!(why.contains("Contents is empty or missing"), "{why}");
 }
