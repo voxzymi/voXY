@@ -22,6 +22,7 @@ use crate::value::Value;
 
 use super::MergeKey;
 
+#[allow(clippy::needless_pass_by_value)] // IDs are Copy; callers pass them by value.
 fn not_found(what: impl ToString) -> CommandError {
     CommandError::NotFound(what.to_string())
 }
@@ -66,10 +67,11 @@ fn check_ids(items: &[ShapeItem], ids: &[ShapeItemId]) -> Result<(), CommandErro
 
 /// `"<base> <n>"` with the smallest `n ≥ 1` no item uses.
 fn new_item_name(items: &[ShapeItem], base: &str) -> String {
-    (1u64..)
+    // At most `items.len() + 1` candidates: one of them is free.
+    (1..=items.len() as u64 + 1)
         .map(|n| format!("{base} {n}"))
         .find(|c| !items.iter().any(|i| &i.name == c))
-        .expect("unbounded")
+        .expect("more candidates than items")
 }
 
 fn new_item(doc: &mut Document, name: String, template: &ShapeTemplate) -> ShapeItem {
@@ -291,7 +293,7 @@ impl Command for RenameShapeItem {
         if name.is_empty() {
             return Err(CommandError::Invalid("a shape needs a name".into()));
         }
-        item_mut(doc, self.layer, self.item)?.name = name.to_owned();
+        name.clone_into(&mut item_mut(doc, self.layer, self.item)?.name);
         Ok(())
     }
 }

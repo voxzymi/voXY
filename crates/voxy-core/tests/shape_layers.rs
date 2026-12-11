@@ -1,7 +1,7 @@
 //! F2: shape layers headless tests. Model, validation, format version,
 //! commands with undo/redo and merging, path keyframes and evaluation.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::type_complexity)]
 
 use std::sync::Arc;
 
@@ -226,7 +226,7 @@ fn shapes_write_the_shape_version_only_when_present() {
         items: vec![f.item],
     })
     .unwrap();
-    assert!(items(&f.h, f.layer).is_empty());
+    assert_eq!(items(&f.h, f.layer).len(), 0);
     assert_eq!(version(f.h.current()), persist::SHAPES_VERSION.to_string());
 }
 
@@ -542,7 +542,7 @@ fn add_shape_layer() {
     assert_eq!(f.h.undo_label(), Some("Add Shape Layer"));
     let mut f = f;
     f.h.undo();
-    assert!(f.h.current().comp(f.comp).unwrap().layers.is_empty());
+    assert_eq!(f.h.current().comp(f.comp).unwrap().layers.len(), 0);
     f.h.redo();
     step(
         &mut f.h,
@@ -636,7 +636,7 @@ fn item_list_commands() {
             items: all,
         },
     );
-    assert!(items(&f.h, f.layer).is_empty());
+    assert_eq!(items(&f.h, f.layer).len(), 0);
 }
 
 #[test]

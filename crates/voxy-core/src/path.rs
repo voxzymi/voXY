@@ -167,6 +167,7 @@ impl PathValue {
     }
 
     /// The same path with `closed` set.
+    #[must_use]
     pub fn with_closed(&self, closed: bool) -> PathValue {
         PathValue {
             closed,
@@ -219,6 +220,7 @@ impl PathValue {
     /// longest (ties go to the lowest index) at `t = 0.5`. A path without
     /// segments (a single node) is padded with copies of its node. Returns
     /// the path unchanged if it already has `count` or more nodes.
+    #[must_use]
     pub fn subdivided_to(&self, count: usize) -> PathValue {
         let count = count.min(Self::MAX_NODES);
         let mut out = self.clone();
@@ -273,6 +275,7 @@ impl PathValue {
     /// count, then nodes are mixed component-wise by index. `closed` and
     /// the smooth flags hold `a`'s values. Results are clamped to
     /// ±[`PathValue::MAX_COORD`], so they are always valid.
+    #[allow(clippy::many_single_char_names)] // a, b, p as in the design note.
     pub fn morph(a: &PathValue, b: &PathValue, p: f64) -> PathValue {
         let n = a.nodes.len().max(b.nodes.len());
         let a2;
@@ -319,6 +322,7 @@ fn is_pos_zero(v: &[f64; 2]) -> bool {
     v[0].to_bits() == 0 && v[1].to_bits() == 0
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if signature.
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -410,7 +414,7 @@ mod tests {
                     let d = |t: f64| b.point_at(j, t).unwrap().distance(*p);
                     let k = 256;
                     let t0 = (0..=k)
-                        .map(|i| i as f64 / k as f64)
+                        .map(|i| f64::from(i) / f64::from(k))
                         .min_by(|x, y| d(*x).total_cmp(&d(*y)))
                         .unwrap();
                     let (mut lo, mut hi) =
