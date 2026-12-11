@@ -1289,3 +1289,8 @@ vello coverage rasterizer, `DrawSource::Shape`, and replacing the
 - Sharing one `CARGO_TARGET_DIR` between two checkouts of this workspace
   makes cargo reuse stale `voxy-core` artifacts (same package, different
   path); touch a source file or use separate target dirs.
+
+## F3: shape rendering and goldens (in progress)
+
+Branch `claude/f3-shape-render`, stacked on F2 (`claude/f2-shape-model`,
+PR #28). Goldens run on Linux GPU only (lavapipe in CI).
