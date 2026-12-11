@@ -1210,3 +1210,42 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## E1: After-Effects familiarity, items 8.1 / 8.3 / 8.5 (branch `claude/e1-ae-polish`)
+
+Built on `main` only (no dependency on the unmerged C2 to C5 or U-G branches).
+8.2 and 8.4 are E2 and were not started. No project-format change: all three
+items are view state, shortcuts and tooltips, nothing is written to a project.
+
+- **8.1 default panel arrangement: already in `main`, now pinned by tests.**
+  `panels::default_layout()` is the "Edit" workspace (first built-in, the
+  preferences default): Project + Effects & Presets on the left, Viewport in the
+  centre, Properties (the effect controls) on the right, Timeline + Graph Editor
+  along the bottom; Window > Reset Layout restores it. The only code change is
+  extracting the reset choice into `panels::reset_layout_for` so it is testable
+  (a workspace of the user's own resets to Edit). Tests: every panel once, the
+  panel groups, Edit is default, reset restores each built-in after rearranging.
+- **8.3 property reveal keys.** `P` Position, `S` Scale, `R` Rotation, `T`
+  Opacity, `A` Anchor Point, `U` animated properties: show only those rows of
+  the selected layer in the timeline (expanding it); the same key again hides
+  them; Shift + key adds or removes one key (12 actions, ids
+  `timeline.reveal_*` and `timeline.add_*`, scope Editor, rebindable). The
+  layer's expand arrow still shows every row. View state only
+  (`TimelineView::prop_filter`), never saved, never in the history. Logic is in
+  `ae_polish/prop_reveal.rs` (UI-free, unit tested, including dispatch of
+  plain vs Shift letters and typing suppression). Stopwatch keyframing already
+  existed in the Properties panel (the stopwatch next to each property), so
+  nothing was added for it. Not built: AE's `UU` ("modified properties") and
+  per-multi-layer reveal (selection is one layer in `main`).
+- **8.5 shortcut tooltips.** `ae_polish/shortcut_tip.rs`: `action_tip` /
+  `hover_action` append the keymap's current shortcuts to a tooltip, so a
+  rebinding shows up and an unbound action shows plain text. Applied to the
+  buttons that run an action: effect Paste, Before/After, Solo, Reset, Remove,
+  Apply earlier/later, and the Copy / Paste easing buttons. Buttons with no
+  action in the table (keyframe prev/next, stopwatch, Fit, tab close) keep their
+  plain tooltips. Menus already showed the first shortcut.
+- A Tip of the Day (`reveal-properties`) mentions the reveal keys.
+- **Not verified visually** (no display here): the filtered timeline rows, the
+  "Nothing to show" row when `U` finds no animated property, the tooltip text on
+  screen, the left/right/bottom placement of the default panels (only panel
+  grouping is asserted).

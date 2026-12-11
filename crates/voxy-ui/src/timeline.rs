@@ -39,6 +39,10 @@ pub struct TimelineView {
     /// Time at the left edge of the lanes, in seconds.
     scroll: f64,
     pub expanded: HashSet<LayerId>,
+    /// Layers showing only some property rows after a reveal key (`P`, `S`,
+    /// ... `U`, design §8.3). A layer without an entry shows every row when
+    /// expanded. View state only.
+    pub prop_filter: BTreeMap<LayerId, crate::ae_polish::prop_reveal::PropFilter>,
     pub selected_keys: HashSet<(PropId, Time)>,
     /// Scroll this layer into view on the next frame (set by Reveal).
     pub reveal: Option<LayerId>,
@@ -531,11 +535,7 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
         .interact(arrow, Id::new(("tl-expand", layer.id)), Sense::click())
         .clicked()
     {
-        if expanded {
-            state.timeline.expanded.remove(&layer.id);
-        } else {
-            state.timeline.expanded.insert(layer.id);
-        }
+        state.toggle_layer_expanded(layer.id);
     }
     let c = arrow.center();
     let tri = if expanded {
@@ -659,8 +659,21 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
     playhead(&lane_painter, cx, lane, false);
 
     if expanded {
-        for p in layer.properties() {
+        let filter = state.timeline.prop_filter.get(&layer.id).cloned();
+        let rows = crate::ae_polish::prop_reveal::visible_properties(layer, filter.as_ref());
+        for p in &rows {
             property_row(ui, state, layer, p, cx);
+        }
+        if rows.is_empty() {
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), cx.row_h - 4.0), Sense::hover());
+            ui.painter_at(rect).text(
+                pos2(rect.left() + 46.0, rect.center().y),
+                Align2::LEFT_CENTER,
+                "Nothing to show: no property is animated.",
+                FontId::proportional(11.5),
+                ui.visuals().weak_text_color(),
+            );
         }
     }
 }
