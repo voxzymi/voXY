@@ -993,10 +993,14 @@ fn easing_clipboard_and_presets(
     current: SegmentEase,
 ) {
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .small_button("Copy")
-            .on_hover_text("Copy this segment's easing: its type, parameters and curve.")
-            .clicked()
+        let copy_btn = ui.small_button("Copy");
+        if crate::ae_polish::shortcut_tip::hover_action(
+            copy_btn,
+            &state.keymap,
+            crate::actions::Action::EaseCopy,
+            "Copy this segment's easing: its type, parameters and curve.",
+        )
+        .clicked()
         {
             state.copy_easing(current);
         }
@@ -1005,11 +1009,16 @@ fn easing_clipboard_and_presets(
             egui::Button::new("Paste").small(),
         );
         let paste = match state.ease_clipboard {
-            Some(clip) => paste.on_hover_text(format!(
-                "Paste the copied {} easing onto {}.",
-                clip.label(),
-                segment_count_text(segments)
-            )),
+            Some(clip) => crate::ae_polish::shortcut_tip::hover_action(
+                paste,
+                &state.keymap,
+                crate::actions::Action::EasePaste,
+                &format!(
+                    "Paste the copied {} easing onto {}.",
+                    clip.label(),
+                    segment_count_text(segments)
+                ),
+            ),
             None => paste.on_disabled_hover_text("Copy an easing first."),
         };
         if paste.clicked()

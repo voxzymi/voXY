@@ -2040,6 +2040,22 @@ impl EditorState {
             | Action::EffectReset
             | Action::EffectSolo => self.perform_effect_action(action),
             Action::EffectSplit => self.effects_preview.toggle_split(),
+            Action::TimelineRevealPosition
+            | Action::TimelineRevealScale
+            | Action::TimelineRevealRotation
+            | Action::TimelineRevealOpacity
+            | Action::TimelineRevealAnchor
+            | Action::TimelineRevealAnimated
+            | Action::TimelineAddPosition
+            | Action::TimelineAddScale
+            | Action::TimelineAddRotation
+            | Action::TimelineAddOpacity
+            | Action::TimelineAddAnchor
+            | Action::TimelineAddAnimated => {
+                if let Some((key, additive)) = crate::ae_polish::prop_reveal::reveal_of(action) {
+                    self.press_reveal_key(key, additive);
+                }
+            }
         }
         None
     }

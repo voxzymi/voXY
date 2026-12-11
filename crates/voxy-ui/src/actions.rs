@@ -114,6 +114,18 @@ pub enum Action {
     EffectReset,
     EffectSolo,
     EffectSplit,
+    TimelineRevealPosition,
+    TimelineRevealScale,
+    TimelineRevealRotation,
+    TimelineRevealOpacity,
+    TimelineRevealAnchor,
+    TimelineRevealAnimated,
+    TimelineAddPosition,
+    TimelineAddScale,
+    TimelineAddRotation,
+    TimelineAddOpacity,
+    TimelineAddAnchor,
+    TimelineAddAnimated,
 }
 
 /// Static description of an [`Action`].
@@ -139,6 +151,9 @@ pub struct ActionDef {
 
 const fn key(key: Key) -> KeyboardShortcut {
     KeyboardShortcut::new(Modifiers::NONE, key)
+}
+const fn shift(key: Key) -> KeyboardShortcut {
+    KeyboardShortcut::new(Modifiers::SHIFT, key)
 }
 const fn cmd(key: Key) -> KeyboardShortcut {
     KeyboardShortcut::new(Modifiers::COMMAND, key)
@@ -229,6 +244,18 @@ impl Action {
         Action::EffectReset,
         Action::EffectSolo,
         Action::EffectSplit,
+        Action::TimelineRevealPosition,
+        Action::TimelineRevealScale,
+        Action::TimelineRevealRotation,
+        Action::TimelineRevealOpacity,
+        Action::TimelineRevealAnchor,
+        Action::TimelineRevealAnimated,
+        Action::TimelineAddPosition,
+        Action::TimelineAddScale,
+        Action::TimelineAddRotation,
+        Action::TimelineAddOpacity,
+        Action::TimelineAddAnchor,
+        Action::TimelineAddAnimated,
     ];
 
     pub fn def(self) -> ActionDef {
@@ -555,6 +582,93 @@ impl Action {
                 Layer,
                 Editor,
                 &[],
+            ),
+            // After-Effects-style property reveal keys (design §8.3): `P S R T A`
+            // and `U` show only those rows of the selected layer in the timeline,
+            // Shift adds to what is shown. View only, so never undone.
+            Action::TimelineRevealPosition => def(
+                "timeline.reveal_position",
+                "Show Position Only",
+                Layer,
+                Editor,
+                const { &[key(Key::P)] },
+            ),
+            Action::TimelineRevealScale => def(
+                "timeline.reveal_scale",
+                "Show Scale Only",
+                Layer,
+                Editor,
+                const { &[key(Key::S)] },
+            ),
+            Action::TimelineRevealRotation => def(
+                "timeline.reveal_rotation",
+                "Show Rotation Only",
+                Layer,
+                Editor,
+                const { &[key(Key::R)] },
+            ),
+            Action::TimelineRevealOpacity => def(
+                "timeline.reveal_opacity",
+                "Show Opacity Only",
+                Layer,
+                Editor,
+                const { &[key(Key::T)] },
+            ),
+            Action::TimelineRevealAnchor => def(
+                "timeline.reveal_anchor",
+                "Show Anchor Point Only",
+                Layer,
+                Editor,
+                const { &[key(Key::A)] },
+            ),
+            Action::TimelineRevealAnimated => def(
+                "timeline.reveal_animated",
+                "Show Animated Properties Only",
+                Layer,
+                Editor,
+                const { &[key(Key::U)] },
+            ),
+            Action::TimelineAddPosition => def(
+                "timeline.add_position",
+                "Add Position to Shown",
+                Layer,
+                Editor,
+                const { &[shift(Key::P)] },
+            ),
+            Action::TimelineAddScale => def(
+                "timeline.add_scale",
+                "Add Scale to Shown",
+                Layer,
+                Editor,
+                const { &[shift(Key::S)] },
+            ),
+            Action::TimelineAddRotation => def(
+                "timeline.add_rotation",
+                "Add Rotation to Shown",
+                Layer,
+                Editor,
+                const { &[shift(Key::R)] },
+            ),
+            Action::TimelineAddOpacity => def(
+                "timeline.add_opacity",
+                "Add Opacity to Shown",
+                Layer,
+                Editor,
+                const { &[shift(Key::T)] },
+            ),
+            Action::TimelineAddAnchor => def(
+                "timeline.add_anchor",
+                "Add Anchor Point to Shown",
+                Layer,
+                Editor,
+                const { &[shift(Key::A)] },
+            ),
+            Action::TimelineAddAnimated => def(
+                "timeline.add_animated",
+                "Add Animated Properties to Shown",
+                Layer,
+                Editor,
+                const { &[shift(Key::U)] },
             ),
         }
     }

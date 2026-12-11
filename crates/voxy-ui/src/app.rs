@@ -9,7 +9,7 @@ use voxy_core::command::SetWorkingSpace;
 
 use crate::actions::Action;
 use crate::menu::{action_item, action_item_labelled};
-use crate::panels::{Panels, Tab, default_layout, working_space_label};
+use crate::panels::{Panels, Tab, working_space_label};
 use crate::state::{AppRequest, EditorState};
 use crate::viewport::ViewportRenderer;
 
@@ -545,10 +545,7 @@ impl VoxyApp {
                 if ui.button("Reset Layout").clicked() {
                     // Reset the active workspace to its built-in arrangement.
                     let active = self.state.prefs.workspaces.active.clone();
-                    self.dock = crate::panels::builtin_workspaces()
-                        .into_iter()
-                        .find(|(name, _)| *name == active)
-                        .map_or_else(default_layout, |(_, dock)| dock);
+                    self.dock = crate::panels::reset_layout_for(&active);
                     self.layout_dirty = true;
                     ui.close();
                 }
@@ -854,7 +851,7 @@ mod tests {
         assert!(crate::layout::sound(&edit));
         assert_eq!(
             crate::layout::to_text(&edit).unwrap(),
-            crate::layout::to_text(&default_layout()).unwrap(),
+            crate::layout::to_text(&crate::panels::default_layout()).unwrap(),
         );
         // Switching the active workspace restores its arrangement.
         prefs.workspaces.active = "Minimal".to_owned();

@@ -2,6 +2,7 @@
 //! panels (`egui_dock`), menus, shortcuts and a GPU viewport.
 
 mod actions;
+mod ae_polish;
 mod app;
 #[cfg(test)]
 mod audit;

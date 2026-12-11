@@ -154,3 +154,7 @@ text = "Window > Reset Layout puts the panels back where they started."
 [[tip]]
 id = "new-project"
 text = "{key:file.new_project} starts a new, empty project. Nothing is created in it until you make a composition."
+
+[[tip]]
+id = "reveal-properties"
+text = "Select a layer and press {key:timeline.reveal_position}, {key:timeline.reveal_scale}, {key:timeline.reveal_rotation}, {key:timeline.reveal_opacity} or {key:timeline.reveal_anchor} to show just that property in the timeline. {key:timeline.reveal_animated} shows only animated ones."

@@ -14,6 +14,7 @@ use voxy_core::{
     Time, Unit, Value, WorkingSpace,
 };
 
+use crate::actions::Action;
 use crate::state::EditorState;
 use crate::viewport::ViewportRenderer;
 
@@ -125,6 +126,16 @@ pub fn minimal_layout() -> egui_dock::DockState<Tab> {
     let [_left, _viewport] =
         tree.split_left(top, 0.2, vec![Tab::Project, Tab::Properties, Tab::Effects]);
     dock
+}
+
+/// What "Reset Layout" restores for the workspace called `active`: its
+/// built-in arrangement, or the Edit arrangement for a workspace of the
+/// user's own (which has no built-in to go back to).
+pub fn reset_layout_for(active: &str) -> egui_dock::DockState<Tab> {
+    builtin_workspaces()
+        .into_iter()
+        .find(|(name, _)| *name == active)
+        .map_or_else(default_layout, |(_, dock)| dock)
 }
 
 /// The built-in workspaces, in menu order. Each is a distinct arrangement of
@@ -388,20 +399,26 @@ impl Panels<'_> {
             ui.label(RichText::new("Effects").strong());
             self.add_effect_menu(ui, layer.id);
             let paste = !self.state.effect_clipboard.is_empty();
-            if ui
-                .add_enabled(paste, egui::Button::new("Paste").small())
-                .on_hover_text("Paste the copied effects at the end of the stack")
-                .clicked()
+            let paste_btn = ui.add_enabled(paste, egui::Button::new("Paste").small());
+            if crate::ae_polish::shortcut_tip::hover_action(
+                paste_btn,
+                &self.state.keymap,
+                Action::EffectPaste,
+                "Paste the copied effects at the end of the stack",
+            )
+            .clicked()
             {
                 self.paste_effects(layer.id, None);
             }
             let split = self.state.effects_preview.split.is_some();
-            if ui
-                .add(egui::Button::new("Before/After").small().selected(split))
-                .on_hover_text(
-                    "Split the viewport: without effects on the left, with them on the right",
-                )
-                .clicked()
+            let split_btn = ui.add(egui::Button::new("Before/After").small().selected(split));
+            if crate::ae_polish::shortcut_tip::hover_action(
+                split_btn,
+                &self.state.keymap,
+                Action::EffectSplit,
+                "Split the viewport: without effects on the left, with them on the right",
+            )
+            .clicked()
             {
                 self.state.effects_preview.toggle_split();
             }
@@ -705,42 +722,58 @@ impl Panels<'_> {
             });
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .small_button("✕")
-                .on_hover_text("Remove effect")
-                .clicked()
+            let remove_btn = ui.small_button("✕");
+            if crate::ae_polish::shortcut_tip::hover_action(
+                remove_btn,
+                &self.state.keymap,
+                Action::EffectRemove,
+                "Remove effect",
+            )
+            .clicked()
             {
                 self.state.execute(RemoveEffects {
                     layer,
                     ids: vec![fx.id],
                 });
             }
-            if ui
-                .add_enabled(!fx.is_placeholder(), egui::Button::new("⟲").small())
-                .on_hover_text("Reset all parameters")
-                .clicked()
+            let reset_btn = ui.add_enabled(!fx.is_placeholder(), egui::Button::new("⟲").small());
+            if crate::ae_polish::shortcut_tip::hover_action(
+                reset_btn,
+                &self.state.keymap,
+                Action::EffectReset,
+                "Reset all parameters",
+            )
+            .clicked()
             {
                 self.state.execute(ResetEffect { layer, id: fx.id });
             }
             let solo = self.state.effects_preview.solo == Some(fx.id);
-            if ui
-                .add_enabled(
-                    !fx.is_placeholder(),
-                    egui::Button::new("Solo").small().selected(solo),
-                )
-                .on_hover_text(if solo {
+            let solo_btn = ui.add_enabled(
+                !fx.is_placeholder(),
+                egui::Button::new("Solo").small().selected(solo),
+            );
+            if crate::ae_polish::shortcut_tip::hover_action(
+                solo_btn,
+                &self.state.keymap,
+                Action::EffectSolo,
+                if solo {
                     "Show all effects again (viewport only)"
                 } else {
                     "Show only this effect on this layer (viewport only)"
-                })
-                .clicked()
+                },
+            )
+            .clicked()
             {
                 self.state.effects_preview.toggle_solo(fx.id);
             }
-            if ui
-                .add_enabled(index + 1 < count, egui::Button::new("▼").small())
-                .on_hover_text("Apply later")
-                .clicked()
+            let later_btn = ui.add_enabled(index + 1 < count, egui::Button::new("▼").small());
+            if crate::ae_polish::shortcut_tip::hover_action(
+                later_btn,
+                &self.state.keymap,
+                Action::EffectMoveDown,
+                "Apply later",
+            )
+            .clicked()
             {
                 self.state.execute(MoveEffect {
                     layer,
@@ -748,10 +781,14 @@ impl Panels<'_> {
                     to_index: index + 1,
                 });
             }
-            if ui
-                .add_enabled(index > 0, egui::Button::new("▲").small())
-                .on_hover_text("Apply earlier")
-                .clicked()
+            let earlier_btn = ui.add_enabled(index > 0, egui::Button::new("▲").small());
+            if crate::ae_polish::shortcut_tip::hover_action(
+                earlier_btn,
+                &self.state.keymap,
+                Action::EffectMoveUp,
+                "Apply earlier",
+            )
+            .clicked()
             {
                 self.state.execute(MoveEffect {
                     layer,
