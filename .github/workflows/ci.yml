@@ -57,6 +57,12 @@ jobs:
             pkg-config clang libavcodec-dev libavformat-dev libavutil-dev \
             libswscale-dev libswresample-dev libavfilter-dev libavdevice-dev \
             libasound2-dev libgl-dev
+      # Homebrew's `ffmpeg` is now 9.1 on arm64 but still 9.0.x on the Intel
+      # image. FFmpeg 9.1's hwcontext_cuda.h needs CUarray and
+      # CUDA_ARRAY3D_DESCRIPTOR, which ffmpeg-sys-next 9.0.0's bindgen stubs
+      # lack, so its build script failed on macOS arm64 only. Fixed in
+      # Cargo.lock (ffmpeg-next 9.1.0 / ffmpeg-sys-next 9.1.1), not by pinning
+      # brew, so both macOS jobs keep the floating formula (docs/progress.md, A1b).
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install ffmpeg pkg-config
