@@ -31,6 +31,7 @@ mod id;
 pub mod keyframe;
 mod layer;
 pub mod lut;
+pub mod matte;
 pub mod motion_path;
 pub mod persist;
 mod pool;
@@ -51,8 +52,8 @@ pub use document::{
 pub use easing::{CubicEase, EaseHandle, EasePreset};
 pub use effect::{EffectInstance, EffectMatte, EffectTypeId, MatteChannel, MissingReason};
 pub use evaluate::{
-    EffectTimeline, EvaluatedComp, EvaluatedContent, EvaluatedEffect, EvaluatedLayer, MAX_NESTING,
-    Nested, evaluate, layer_world, local_matrix,
+    EffectTimeline, EvaluatedComp, EvaluatedContent, EvaluatedEffect, EvaluatedLayer,
+    EvaluatedMatte, MAX_NESTING, Nested, evaluate, layer_world, local_matrix,
 };
 pub use history::{History, SharedDocument};
 pub use id::{AssetId, CompId, EffectId, FolderId, LayerId, PropId};
@@ -63,6 +64,7 @@ pub use layer::{
     BlendMode, ForeignData, Layer, LayerFlags, LayerKind, PlaceholderInfo, PlaceholderKind,
     SourceRef, Transform,
 };
+pub use matte::{TrackMatte, TrackMatteMode};
 pub use pool::{ExpandedItems, Folder, PoolItem, Usage};
 pub use property::{Animation, Property, PropertyDesc, PropertyError, Unit};
 pub use shapes::{

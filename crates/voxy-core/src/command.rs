@@ -2,12 +2,14 @@
 
 mod dropping;
 mod effects;
+mod mattes;
 mod pool;
 mod precomp;
 mod settings;
 
 pub use dropping::*;
 pub use effects::*;
+pub use mattes::*;
 pub use pool::*;
 pub use precomp::*;
 pub use settings::*;
@@ -269,6 +271,7 @@ pub(crate) fn new_layer(
         parent: None,
         transform,
         blend_mode: BlendMode::Normal,
+        matte: None,
         effects: Vec::new(),
         flags: LayerFlags::default(),
         foreign: ForeignData::default(),
