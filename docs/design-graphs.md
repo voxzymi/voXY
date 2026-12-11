@@ -86,7 +86,7 @@ bit-identical on those four targets.
 including the pinned tables, with `--release`, and it **passed on Linux x64,
 Windows x64, macOS arm64 and macOS x64**. So the tables are bit-identical in
 optimized builds on those four targets too. The claim covers only those targets
-and the Rust version CI used (1.99).
+and the Rust version CI used (1.99; the toolchain is now pinned in `rust-toolchain.toml`, re-verify on each bump).
 
 The golden-*image* tests (`parametric_easings_render_as_pinned`) are a
 different matter: they need a GPU, which only the Linux job has (software

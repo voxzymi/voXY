@@ -1,0 +1,7 @@
+# The one place the Rust version is chosen. CI reads this file
+# (.github/actions/setup-rust) and local rustup honours it automatically.
+# To bump by hand, see docs/proposal-rust-pin.md.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

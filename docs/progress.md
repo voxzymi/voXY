@@ -694,8 +694,8 @@ at `743b053` (merge of #3).
 
 ## Toolchain
 
-- CI uses the current stable Rust (1.99 since 2026-09-28), and so does
-  local work now. The workspace needs 1.99 since O-B. Clippy 1.99 added `assert_is_empty`, and the new tests
+- Rust is pinned in `rust-toolchain.toml` (see A3 below); before A3, CI used the
+  current stable (1.99 since 2026-09-28). The workspace needs 1.99 since O-B. Clippy 1.99 added `assert_is_empty`, and the new tests
   follow it.
 
 ## Known flaky tests (outside the effects scope)
@@ -1210,3 +1210,17 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## A3: Rust version pin (applied, PR open)
+
+- **A3 (S): applied, PR open** (branch `claude/a3-rust-pin-proposal`, one PR into
+  `main`; merge it AFTER A1's clippy PR, since main stays red on 1.100 until
+  then). Minimal pin: `rust-toolchain.toml` (1.100.1, rustfmt + clippy), a small
+  composite action `.github/actions/setup-rust` used by all five CI Rust jobs
+  instead of `dtolnay/rust-toolchain@stable`, and `rust-version = "1.100"`.
+  Canary and monthly bump workflow skipped on the owner's decision. How to bump
+  by hand: [`docs/proposal-rust-pin.md`](proposal-rust-pin.md).
+- Found along the way: the `cargo-deny (licenses, advisories, bans)` CI job
+  runs `check licenses bans sources`, so advisories are never checked in CI,
+  although the job name and `deny.toml` say they are. Also, `fuzz/` is not
+  built by CI. Not started.
