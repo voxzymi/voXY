@@ -13,7 +13,7 @@ use egui::{
 
 use crate::actions::Action;
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 /// Gap between tiles side by side, and stacked.
 const GAP_ROW: f32 = 16.0;
@@ -294,7 +294,7 @@ fn pool_drop(ui: &Ui, state: &mut EditorState, area: Rect) {
     ui.painter().rect_stroke(
         area.shrink(2.0),
         4.0,
-        Stroke::new(2.0, ACCENT),
+        Stroke::new(2.0, accent()),
         StrokeKind::Inside,
     );
 }
@@ -365,7 +365,7 @@ fn tile(
         painter.rect_stroke(
             rect.expand(1.0),
             radius,
-            Stroke::new(2.0, ACCENT),
+            Stroke::new(2.0, accent()),
             StrokeKind::Outside,
         );
     }

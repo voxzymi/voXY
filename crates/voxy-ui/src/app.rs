@@ -79,7 +79,7 @@ impl VoxyApp {
         crate::theme::apply(
             &cc.egui_ctx,
             crate::prefs::Theme::default(),
-            crate::theme::ACCENT,
+            crate::theme::BRAND_ACCENT,
         );
         let viewport = cc
             .wgpu_render_state

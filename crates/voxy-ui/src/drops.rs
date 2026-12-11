@@ -20,7 +20,7 @@ use voxy_core::command::{DropItem, DropItems, DropTarget, Placement, Plan, resol
 use voxy_core::{Document, PoolItem, Time};
 
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 /// Distance within which a dropped item's start snaps to an edge or the
 /// playhead, in screen points.
@@ -282,20 +282,20 @@ pub fn ghost_bar(painter: &Painter, rect: Rect) {
     painter.rect(
         rect,
         2.0,
-        ACCENT.linear_multiply(0.35),
-        Stroke::new(1.0, ACCENT),
+        accent().linear_multiply(0.35),
+        Stroke::new(1.0, accent()),
         StrokeKind::Inside,
     );
 }
 
 /// The line showing where in the stack the layers will be inserted.
 pub fn insert_line(painter: &Painter, y: f32, x0: f32, x1: f32) {
-    painter.line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(2.0, ACCENT));
+    painter.line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(2.0, accent()));
 }
 
 /// The cross-hair drawn on the viewport at the drop point.
 pub fn drop_marker(painter: &Painter, at: Pos2) {
-    let s = Stroke::new(1.5, ACCENT);
+    let s = Stroke::new(1.5, accent());
     painter.circle_stroke(at, 7.0, s);
     painter.line_segment([at - vec2(12.0, 0.0), at + vec2(12.0, 0.0)], s);
     painter.line_segment([at - vec2(0.0, 12.0), at + vec2(0.0, 12.0)], s);

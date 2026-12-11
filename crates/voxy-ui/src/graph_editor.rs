@@ -34,7 +34,7 @@ use crate::ease_params::{
 };
 use crate::ease_ui;
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 const PAD: f32 = 28.0;
 const COMPONENT_COLORS: [Color32; 3] = [
@@ -507,7 +507,7 @@ fn value_graph(
     // Curves.
     for (c, s) in series.iter().enumerate() {
         let color = if dim_count == 1 || mode == GraphMode::Speed {
-            ACCENT
+            accent()
         } else {
             COMPONENT_COLORS[c]
         };
@@ -576,7 +576,7 @@ fn value_graph(
                 Align2::CENTER_TOP,
                 "∞",
                 FontId::proportional(12.0),
-                ACCENT,
+                accent(),
             );
         }
         if !windows.is_empty() {
@@ -637,7 +637,7 @@ fn value_graph(
                 });
             }
             let color = if dim_count == 1 {
-                ACCENT
+                accent()
             } else {
                 COMPONENT_COLORS[c]
             };
@@ -658,7 +658,7 @@ fn value_graph(
     let px = x_of(state.time.as_secs_f64());
     painter.line_segment(
         [pos2(px, plot.top()), pos2(px, plot.bottom())],
-        Stroke::new(1.5, ACCENT),
+        Stroke::new(1.5, accent()),
     );
 
     let title = match mode {
@@ -804,7 +804,7 @@ fn ease_editor(
             sq.project(u, p)
         })
         .collect();
-    painter.add(Shape::line(pts, Stroke::new(2.0, ACCENT)));
+    painter.add(Shape::line(pts, Stroke::new(2.0, accent())));
 
     // Bézier handles (drawn for hold, linear and Bézier segments: dragging
     // one makes the segment Bézier). Parametric easings have their own
@@ -846,7 +846,7 @@ fn ease_editor(
         }
         let active = r.hovered() || r.dragged();
         painter.circle_filled(pos, if active { 6.0 } else { 5.0 }, Color32::WHITE);
-        painter.circle_stroke(pos, 5.0, Stroke::new(1.5, ACCENT));
+        painter.circle_stroke(pos, 5.0, Stroke::new(1.5, accent()));
     }
 
     // Handles of a parametric easing: yellow = main, white = secondary.

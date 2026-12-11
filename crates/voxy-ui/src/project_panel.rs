@@ -21,7 +21,7 @@ use crate::project_view::{
     item_raw, rate_text, settings_summary, size_text,
 };
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 const ROW_H: f32 = 22.0;
 const INDENT: f32 = 14.0;
@@ -391,7 +391,7 @@ fn draw_row(ui: &mut Ui, state: &mut EditorState, cx: &ListCx<'_>, i: usize) {
 
     let painter = ui.painter_at(rect);
     if selected {
-        painter.rect_filled(rect, 0.0, ACCENT.linear_multiply(0.28));
+        painter.rect_filled(rect, 0.0, accent().linear_multiply(0.28));
     } else if resp.hovered() {
         painter.rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
     }
@@ -400,7 +400,7 @@ fn draw_row(ui: &mut Ui, state: &mut EditorState, cx: &ListCx<'_>, i: usize) {
     if let PoolItem::Folder(f) = row.item {
         if let Some(p) = resp.dnd_hover_payload::<Vec<PoolItem>>() {
             let ok = can_drop(cx.doc, &p, Some(f));
-            let color = if ok { ACCENT } else { warn };
+            let color = if ok { accent() } else { warn };
             painter.rect_stroke(
                 rect.shrink(1.0),
                 3.0,
@@ -788,7 +788,7 @@ fn os_drops(ui: &mut Ui, state: &mut EditorState, panel: Rect) {
         ui.painter().rect_stroke(
             panel.shrink(2.0),
             4.0,
-            Stroke::new(2.0, ACCENT),
+            Stroke::new(2.0, accent()),
             egui::StrokeKind::Inside,
         );
     }

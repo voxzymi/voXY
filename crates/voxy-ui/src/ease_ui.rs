@@ -8,7 +8,7 @@ use egui::{Align2, Color32, FontId, Sense, Shape, Stroke, Ui, pos2, vec2};
 use voxy_core::{Interp, InterpKind, Jump, JumpMode};
 
 use crate::ease_params::{self, ParamDesc};
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 /// Label of a jump mode in the inspector. `None` is an addition beyond the
 /// five graph types and is marked as such.
@@ -171,7 +171,7 @@ fn thumbnail(ui: &mut Ui, interp: &Interp, selected: bool) -> egui::Response {
         Stroke::new(
             if selected || hovered { 1.5 } else { 1.0 },
             if selected {
-                ACCENT
+                accent()
             } else {
                 Color32::from_white_alpha(if hovered { 90 } else { 40 })
             },
@@ -191,7 +191,7 @@ fn thumbnail(ui: &mut Ui, interp: &Interp, selected: bool) -> egui::Response {
     };
     painter.add(Shape::line(
         pts.iter().map(|&(u, p)| to_screen(u, p)).collect(),
-        Stroke::new(1.6, if selected { Color32::WHITE } else { ACCENT }),
+        Stroke::new(1.6, if selected { Color32::WHITE } else { accent() }),
     ));
     response
 }
