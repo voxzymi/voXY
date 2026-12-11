@@ -107,7 +107,7 @@ impl GpuThumbRenderer {
             queue,
             compositor: Mutex::new(compositor),
             video,
-            time_limit: std::time::Duration::from_secs(2),
+            time_limit: crate::settings::JOB_TIME_LIMIT,
         }
     }
 

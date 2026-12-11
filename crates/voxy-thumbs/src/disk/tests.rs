@@ -188,3 +188,56 @@ fn cache_dir_per_os() {
     assert_eq!(cache_dir_with(CacheOs::Linux, &e), None);
     assert_eq!(cache_dir_with(CacheOs::Windows, &e), None);
 }
+
+#[test]
+fn clear_returns_what_it_removed_and_tolerates_a_missing_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = DiskCache::open(dir.path(), 10 << 20).unwrap().unwrap();
+    cache.put(ThumbKey(1), &thumb(1, 8)).unwrap();
+    cache.put(ThumbKey(2), &thumb(2, 8)).unwrap();
+    let used = cache.used();
+    assert_eq!(
+        cache.clear().unwrap(),
+        CacheUsage {
+            files: 2,
+            bytes: used
+        }
+    );
+    assert_eq!(cache.used(), 0);
+    assert_eq!(scan_usage(dir.path()), CacheUsage::default());
+    // The cache still works afterwards.
+    cache.put(ThumbKey(3), &thumb(3, 8)).unwrap();
+    assert!(cache.get(ThumbKey(3)).is_some());
+    // Someone deleted the folder behind our back.
+    std::fs::remove_dir_all(cache.root()).unwrap();
+    assert_eq!(cache.clear().unwrap().files, 1);
+    assert!(cache.root().is_dir());
+}
+
+#[test]
+fn clear_dir_removes_only_version_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = DiskCache::open(dir.path(), 10 << 20).unwrap().unwrap();
+    cache.put(ThumbKey(7), &thumb(7, 8)).unwrap();
+    let used = cache.used();
+    // An old format and a folder that is not ours.
+    let old = dir.path().join("v0").join("ab");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("x.png"), b"old").unwrap();
+    std::fs::create_dir_all(dir.path().join("keep-me")).unwrap();
+    std::fs::write(dir.path().join("note.txt"), b"mine").unwrap();
+
+    let usage = scan_usage(dir.path());
+    assert_eq!(usage.files, 2);
+    assert_eq!(usage.bytes, used + 3);
+    assert_eq!(clear_dir(dir.path()).unwrap(), usage);
+    assert_eq!(scan_usage(dir.path()), CacheUsage::default());
+    assert!(!dir.path().join("v1").exists() && !dir.path().join("v0").exists());
+    assert!(dir.path().join("keep-me").is_dir());
+    assert!(dir.path().join("note.txt").is_file());
+    // A folder that does not exist is fine.
+    assert_eq!(
+        clear_dir(&dir.path().join("nope")).unwrap(),
+        CacheUsage::default()
+    );
+}

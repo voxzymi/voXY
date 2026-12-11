@@ -278,13 +278,87 @@ impl DiskCache {
         }
     }
 
-    /// Deletes every cached thumbnail.
-    pub fn clear(&mut self) -> io::Result<()> {
+    /// Deletes every cached thumbnail and returns what was removed. A cache
+    /// folder that is already gone counts as empty.
+    pub fn clear(&mut self) -> io::Result<CacheUsage> {
+        let removed = CacheUsage {
+            files: self.entries.len() as u64,
+            bytes: self.used,
+        };
         self.entries.clear();
         self.used = 0;
-        std::fs::remove_dir_all(&self.root)?;
-        std::fs::create_dir_all(&self.root)
+        match std::fs::remove_dir_all(&self.root) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        std::fs::create_dir_all(&self.root)?;
+        Ok(removed)
     }
+}
+
+/// How much the thumbnail files under a cache folder take.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CacheUsage {
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// The `vN` folders (current and older formats) directly under `dir`.
+fn version_dirs(dir: &Path) -> Vec<PathBuf> {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    read.flatten()
+        .filter(|e| is_version_dir(&e.file_name().to_string_lossy()) && e.path().is_dir())
+        .map(|e| e.path())
+        .collect()
+}
+
+fn usage_of(folder: &Path, total: &mut CacheUsage) {
+    let Ok(shards) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for shard in shards.flatten() {
+        let Ok(files) = std::fs::read_dir(shard.path()) else {
+            continue;
+        };
+        for f in files.flatten() {
+            if let Ok(meta) = f.metadata()
+                && meta.is_file()
+            {
+                total.files += 1;
+                total.bytes += meta.len();
+            }
+        }
+    }
+}
+
+/// Counts the thumbnail files under the `thumbnails` folder `dir` by
+/// looking at the disk (for the Settings dialog when no cache is open).
+/// Only `vN` folders are looked at; other things in `dir` are not ours.
+pub fn scan_usage(dir: &Path) -> CacheUsage {
+    let mut total = CacheUsage::default();
+    for folder in version_dirs(dir) {
+        usage_of(&folder, &mut total);
+    }
+    total
+}
+
+/// Deletes every thumbnail under the `thumbnails` folder `dir` without
+/// opening a cache: the `vN` folders (current and older formats), nothing
+/// else. A missing folder is fine. Returns what was removed.
+pub fn clear_dir(dir: &Path) -> io::Result<CacheUsage> {
+    let mut removed = CacheUsage::default();
+    for folder in version_dirs(dir) {
+        usage_of(&folder, &mut removed);
+        match std::fs::remove_dir_all(&folder) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(removed)
 }
 
 fn encode_png(thumb: &Thumb) -> io::Result<Vec<u8>> {
