@@ -932,6 +932,53 @@ mod tests {
         );
     }
 
+    /// Until F3 renders them, shape layers (with or without effects) plan
+    /// no draws and never panic.
+    #[test]
+    fn shape_layers_draw_nothing_yet() {
+        use voxy_core::command::{AddEffect, AddShapeLayer};
+        let mut doc = Document::with_comp("Plan", CompSettings::default());
+        let comp = doc.main_comp.unwrap();
+        AddShapeLayer {
+            comp,
+            template: voxy_core::ShapeTemplate::Ellipse {
+                center: DVec2::ZERO,
+                size: DVec2::new(100.0, 50.0),
+            },
+            name: None,
+            index: 0,
+        }
+        .apply(&mut doc)
+        .unwrap();
+        let eval = evaluate(&doc, comp, Time::ZERO).unwrap();
+        assert!(matches!(
+            eval.layers[0].content,
+            voxy_core::EvaluatedContent::Shape { .. }
+        ));
+        assert_eq!(
+            RenderPlan::build(&eval, &RenderSettings::default()).draws,
+            []
+        );
+        let layer = doc.main().unwrap().layers[0].id;
+        AddEffect {
+            layer,
+            index: None,
+            def: voxy_core::registry::builtins()
+                .latest(&voxy_core::EffectTypeId::new(
+                    voxy_core::registry::ids::BOX_BLUR,
+                ))
+                .unwrap()
+                .clone(),
+        }
+        .apply(&mut doc)
+        .unwrap();
+        let eval = evaluate(&doc, comp, Time::ZERO).unwrap();
+        assert_eq!(
+            RenderPlan::build(&eval, &RenderSettings::default()).draws,
+            []
+        );
+    }
+
     #[test]
     fn placeholders_draw_grey_and_a_precomp_becomes_a_nested_plan() {
         use voxy_core::PoolItem;

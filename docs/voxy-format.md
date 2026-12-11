@@ -1,6 +1,7 @@
 # The `.voxy` project format
 
-**Format version: 0.7.0** (effects, Milestone E-A; written only when used, see below)
+**Format version: 0.10.0** (shape layers, F2; tentative number, see the
+version table; every version is written only when used, see below)
 
 A voXY project is a single UTF-8 JSON file with the extension `.voxy`. Media
 the project uses lives in a sibling folder named `<name>.assets/`:
@@ -52,6 +53,13 @@ MyProject.assets/
 | 0.5.0 | Composition Settings: optional composition fields `start_offset` (flicks), `drop_frame` and `preview_resolution` (`full`, `half`, `third`, `quarter`, `{"custom": n}`), and the same three in `meta.settings.new_comp`. `ui_state.comp_settings.tab`. | None needed: missing fields take their defaults (0, false, full). A 0.4.0 project opens unchanged. |
 | 0.6.0 | Parametric easings: a keyframe's `interp` may also be an object with one key: `spring`, `bounce`, `oscillation`, `steps` or `stepped_ramp`, whose value holds that easing's parameters (see `docs/design-graphs.md` §2 and §3 for names and ranges; missing parameters take their defaults; out-of-range values make the file invalid). | None needed: every 0.5.0 file is valid 0.6.0 content. **A project is written as 0.6.0 only if a keyframe uses one of these easings; otherwise it is still written as 0.5.0**, so projects that do not use the feature keep opening in older builds. Older builds refuse 0.6.0 files with the "newer than supported" message. |
 | 0.7.0 | Effects: the optional layer field `effects` (see [Effect](#effect)), and the parameter value types `layer`, `curve` and `asset`. | None needed: every 0.6.0 file is valid 0.7.0 content. Also the blend modes other than `normal` and the `adjustment` layer kind. Also the asset kind `lut`. **A project is written as 0.7.0 only if a layer has at least one effect, a blend mode other than `normal`, or is an adjustment layer, or the project has a `lut` asset**; otherwise 0.6.0 or 0.5.0 as above. Older builds refuse 0.7.0 files with the "newer than supported" message. |
+| 0.10.0 (tentative) | Shape layers: the layer kind `shape` (see [Shape layer](#shape-layer)) and the property value type `path`. 0.8.0 (labels) and 0.9.0 (markers) are reserved by other work; the number is `persist::SHAPES_VERSION` and may be renumbered when the branches merge. | None needed: every older file is valid content. **A project is written as 0.10.0 only if a composition has a shape layer** (even an empty one); otherwise as above, byte for byte as before. Older builds refuse 0.10.0 files with the "newer than supported" message. |
+
+**Several features.** A file is written at the **highest version of any
+feature it actually uses** (`persist::required_version`): a project with
+effects and parametric easings is 0.7.0; one with a shape layer is 0.10.0
+whatever else it uses. Each feature has its own named version constant
+(`SHAPES_VERSION`, `EFFECTS_VERSION`, ...), so features stay independent.
 
 Before writing, voXY validates the document and refuses to write an invalid
 one. Saving is atomic: the file is written to a temporary file in the same
@@ -159,6 +167,7 @@ Items inside a folder have no stored order; the project panel sorts them.
 { "type": "precomp", "comp": <ID>, "speed": 1.0, "looping": false,
   "time_remap": <Property precomp.time_remap, optional>, "collapse": false }
 { "type": "adjustment" }
+{ "type": "shape", "items": [ <Shape item>, … ] }
 { "type": "placeholder", "was": { "kind": "image" | "video" | "comp", "name": "…",
   "pixel_size": [w, h] (optional), "duration": <flicks> (optional) } }
 ```
@@ -182,6 +191,52 @@ renders the child's layers directly into this composition (2D).
 
 A **placeholder** layer (0.4.0) stands in for a source removed from the
 project and draws a grey rectangle of `pixel_size` if known.
+
+### Shape layer
+
+Format 0.10.0 (tentative). A shape layer draws vector items; `items[0]` is
+drawn on top. The layer has no intrinsic size: item geometry is in
+layer-local pixels around the layer origin ("New Shape Layer" puts the layer
+position at the composition centre with anchor (0, 0)). Removing the last
+item leaves a valid empty shape layer. Design: `docs/design-shapes.md`.
+Rendering arrives with F3; until then a shape layer draws nothing.
+
+```json
+{ "id": 51, "name": "Rectangle 1", "visible": true,
+  "geometry": { "type": "rect", "position": <Property shape.rect.position>,
+                "size": <Property shape.rect.size>, "roundness": <Property shape.rect.roundness> },
+  "transform": { "anchor": <shape.transform.anchor>, "position": <shape.transform.position>,
+                 "scale": <shape.transform.scale>, "rotation": <shape.transform.rotation>,
+                 "opacity": <shape.transform.opacity> },
+  "fill":   { "rule": "nonzero", "color": <shape.fill.color>, "opacity": <shape.fill.opacity> },
+  "stroke": { "cap": "butt", "join": "miter", "width": <shape.stroke.width>,
+              "color": <shape.stroke.color>, "opacity": <shape.stroke.opacity>,
+              "miter_limit": <shape.stroke.miter_limit>,
+              "dash": { "lengths": [<shape.stroke.dash.length>, …], "offset": <shape.stroke.dash.offset> } } }
+```
+
+| Field | Notes |
+|---|---|
+| `id` | From the document's ID counter; unique across the document. |
+| `visible` | Optional, default `true`. Hidden items are not drawn. |
+| `geometry` | Tagged by `type`: `rect` (centred on `position`; `roundness` is the corner radius in px, clamped to half the shorter side when drawn), `ellipse` (centred, `size` is the bounding box), `star` (`"kind": "polygon"` or `"star"`, plus `position`, `points`, `rotation`, `outer_radius`, `inner_radius`, `outer_roundness`, `inner_roundness`; keys `shape.star.*`) or `path` (`"path": <Property shape.path>`). |
+| `transform` | The item's own transform, same formula as the layer's; `opacity` multiplies the fill and the stroke separately. |
+| `fill` | Optional (absent = no fill). `rule`: `"nonzero"` (default) or `"even_odd"`. |
+| `stroke` | Optional (absent = no stroke). `cap`: `"butt"` (default), `"round"`, `"square"`; `join`: `"miter"` (default), `"round"`, `"bevel"`. `dash` is optional: 1 to 4 lengths (dash, gap, dash, gap) and an offset; all lengths zero draws a solid line. |
+
+Every number is an ordinary animatable property. Ranges (values outside them
+make the file invalid; they are not re-clamped on load): positions and
+anchors within ±10⁶; sizes, radii, rectangle roundness and dash lengths 0 to
+10⁵; `points` 3 to 100 (drawn rounded half away from zero); star roundness
+0 to 100 (1 = 100 %); stroke width 0 to 10 000; `miter_limit` 1 to 100;
+every opacity 0 to 1. At most 256 items per layer and 65 536 path nodes per
+layer, summed over every key of every path. Unknown `geometry.type`
+(including the reserved `group`), `rule`, `cap`, `join` or star `kind`
+values make the file invalid; unknown extra fields are ignored.
+
+Item positions (`shape.transform.anchor`, `shape.transform.position`,
+`shape.rect.position`, `shape.ellipse.position`, `shape.star.position`) are
+spatial (motion paths).
 
 ### Effect
 
@@ -296,6 +351,7 @@ or keyframed:
   | `layer` (0.7.0) | layer ID or `null` |
   | `curve` (0.7.0) | `{ "points": [[x, y], …] }`: 2 to 64 points, `x` strictly increasing, `x` and `y` in `[0, 1]`. Anything else makes the file invalid. |
   | `asset` (0.7.0) | asset ID or `null` |
+  | `path` (0.10.0) | `{ "closed": true, "nodes": [ { "p": [x, y], "in": [dx, dy], "out": [dx, dy], "smooth": true }, … ] }`: 1 to 4096 nodes; `in` and `out` are handles relative to `p` (optional, default `[0, 0]`), `smooth` is an editing hint (optional, default `false`), `closed` defaults to `false`. Every coordinate and handle component is finite and within ±10⁶; anything else makes the file invalid. |
 
 - Non-finite numbers are invalid.
 - `layer`, `curve` and `asset` values, like `bool`, `enum` and `string`,
@@ -330,13 +386,21 @@ exactly linear.
      interpolate in linear light with straight alpha.
    - Integers: the same, then rounded half away from zero.
    - Booleans, enums and strings: hold.
+   - **Paths** (0.10.0) keyframe as one value. If the two keys have
+     different node counts, the one with fewer nodes is subdivided first:
+     each step splits the segment whose control polygon is longest (ties go
+     to the lowest index) at `t = 0.5` (de Casteljau), which adds a node
+     without changing the shape; a single-node path is padded with copies.
+     Then each node's point and handles mix component-wise by index from
+     node 0, and the result is clamped to ±10⁶. `closed` and `smooth` hold
+     `k0`'s values. The stored keys never change.
    - **Spatial properties with tangents:** the value travels along the cubic
      Bézier `v0, v0 + k0.spatial.out, v1 + k1.spatial.in, v1`, and `p` is
      the fraction of the path's **arc length**. Speed along the path
      therefore follows the ease curve. Progress outside `[0, 1]` continues
      in a straight line along the end tangent.
 4. The result is clamped to the property's hard range (for example opacity
-   to `0..1`).
+   to `0..1`; shape sizes and positions per component).
 
 Before the first key the value is the first key's value; from the last key
 on, it is the last key's. At a key's exact time the result is that key's
