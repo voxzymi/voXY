@@ -329,6 +329,7 @@ impl VoxyApp {
         // Settings dialog is modal, so shortcuts behind it do not fire.
         if self.state.shortcut_editor.is_some()
             || self.state.settings.is_some()
+            || self.state.quick_switch.is_some()
             || self.workspace_prompt.is_some()
         {
             return;
@@ -418,6 +419,11 @@ impl VoxyApp {
                 ui.separator();
                 self.item(ui, Action::RevealSourceInProject);
                 self.item(ui, Action::RevealInFileManager);
+                ui.separator();
+                self.item(ui, Action::TimelineJumpToLayer);
+                self.item(ui, Action::TimelineFocusFilter);
+                self.item(ui, Action::TimelineCollapseAll);
+                self.item(ui, Action::TimelineExpandAll);
             });
             ui.menu_button("Effect", |ui| {
                 self.item(ui, Action::EffectApplyLast);
@@ -648,6 +654,7 @@ impl VoxyApp {
         crate::footage::show_prompt(ctx, &mut self.state);
         crate::shortcut_editor::show(ctx, &mut self.state);
         crate::settings::show(ctx, &mut self.state);
+        crate::quick_switch::show(ctx, &mut self.state);
         self.workspace_prompt(ctx);
         if let Some(action) = self.pending {
             let name = self.state.display_name();

@@ -1191,6 +1191,72 @@ PR (not merged).
 - Unifying the bespoke-painted accents (the `const ACCENT` call sites) so the
   accent preference recolours the whole interface, not just the egui visuals.
 
+## C5: Timeline browsing
+
+**Done** (branch `claude/c5-timeline-browsing`, one PR into `main`, not merged).
+
+- **Label colors (format 0.8.0).** The model had no label, so `Layer::label:
+  Option<LabelColor>` is new (nine colors: red, orange, yellow, green, teal,
+  blue, purple, pink, grey). It is a project-format change: **a project is
+  written as 0.8.0 only if a layer has a label**; otherwise the lowest version
+  that fits (0.7.0 / 0.6.0 / 0.5.0, unchanged), so label-free projects still open
+  in older builds, which refuse 0.8.0 files. `docs/voxy-format.md` has the new
+  row and the layer field. `SetLayerLabel { layers, label }` is one undo step
+  for any number of layers. The timeline shows the color as a stripe at the left
+  of the row, and the layer context menu has a **Label** submenu (colors and
+  None). Tests (`tests/labels.rs`): set/undo/redo for several layers in one
+  step, unknown layer changes nothing, version bump only with labels (and back
+  down after clearing), older 0.5.0 / 0.6.0 / 0.7.0 files without labels load
+  and are written with the old version, newer-than-supported is refused, an
+  unknown label name is invalid.
+- **Filter box** above the layer list (`voxy_core::browse::LayerFilter`, UI-free).
+  Space-separated terms, all must match; a plain term matches the layer name,
+  type, its effects' names and ids, or label color name; `name:`, `type:`,
+  `fx:` / `effect:` and `label:` / `color:` look at one thing. It is a view
+  setting (`TimelineView::filter`, per tab): no undo, outlined in the accent
+  color with "Filtered: N of M layers" and a one-click clear (also Esc in the
+  box) while active. Hidden layers keep their selection and edits. Drops onto
+  the timeline map the visible row to the right index in the whole stack
+  (`model_insert_index`, tested). Tests: `tests/browse.rs` (name, type, effect,
+  label, combinations, not an edit) plus the mapping tests in `timeline.rs`.
+- **Row height** already existed as the U-E *Timeline density* preference
+  (Compact / Normal / Large, applied live). Kept those names; added a **Rows**
+  menu in the timeline toolbar that sets the same preference and saves it
+  (`EditorState::set_timeline_density`, test: persisted to the preferences file,
+  no document change).
+- **Collapse / expand all** layers' property rows: toolbar buttons and actions
+  `timeline.collapse_all` (Ctrl+Shift+Left) and `timeline.expand_all`
+  (Ctrl+Shift+Right), view state only (tested).
+- **Jump to Layer** quick switcher (`quick_switch.rs`): Ctrl+J (action
+  `timeline.jump_to_layer`), fuzzy ranking over layer names
+  (`voxy_core::browse::rank_layers`: exact, prefix, word start, substring,
+  subsequence; ties keep stack order), Up/Down, Enter selects the layer and
+  scrolls it into view (clears the filter first if it hides that layer), Esc
+  closes. Also **Filter Layers** (Ctrl+F) focuses the filter box. Default
+  shortcuts were checked with `Keymap::conflicts` (the existing
+  `default_shortcuts_do_not_collide` test passes, plus a new one for these four).
+  Known upcoming clash: C4 plans Ctrl+K (already Composition Settings); C3 plans
+  Ctrl+Space; neither overlaps these four.
+- Merge hot spots: `actions.rs` (enum, `ALL`, `def`), `state.rs` (the `perform`
+  match and one field), `app.rs` (Layer menu, dialogs list, shortcut gate),
+  `lib.rs` (module list), `command.rs` (one `mod`/`pub use` pair).
+- U-G (PR #11) changes only the Project panel; no overlap with this work.
+
+Verified headless only: all logic and state (filter, ranking, labels, format,
+row-height preference, collapse/expand, drop-index mapping). Not seen on a
+display: the toolbar layout, the label stripe and submenu, the outline on the
+filter box, and the quick switcher popup's keyboard handling and look.
+
+### Found along the way (C5)
+
+- Layer selection is a single layer (`EditorState::selection`); `SetLayerLabel`
+  and `set_layer_label` already take a list, so multi-select will label in one
+  step without changes.
+- Clippy 1.100 still reports `map_unwrap_or` at `command/precomp.rs:150` and
+  `registry.rs:477` (fixed by PR #12) and `needless_range_loop` at
+  `tabs_ui.rs:116`; clippy for this branch was run with `-A` for those two lints
+  only.
+
 ## Next, in order (UX overhaul)
 
 1. **U-E — preferences foundation** — **complete** (see the U-E section above;

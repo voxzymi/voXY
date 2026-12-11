@@ -109,6 +109,8 @@ pub struct EditorState {
     pub time: Time,
     pub status: Option<Status>,
     pub timeline: crate::timeline::TimelineView,
+    /// The jump-to-layer popup, while it is open.
+    pub quick_switch: Option<crate::quick_switch::QuickSwitch>,
     pub graph: crate::graph_editor::GraphView,
     pub transport: crate::transport::Transport,
     pub project: ProjectState,
@@ -202,6 +204,7 @@ impl EditorState {
             time: Time::ZERO,
             status: None,
             timeline: crate::timeline::TimelineView::default(),
+            quick_switch: None,
             graph: crate::graph_editor::GraphView::default(),
             transport: crate::transport::Transport::default(),
             project: ProjectState::default(),
@@ -2040,6 +2043,10 @@ impl EditorState {
             | Action::EffectReset
             | Action::EffectSolo => self.perform_effect_action(action),
             Action::EffectSplit => self.effects_preview.toggle_split(),
+            Action::TimelineCollapseAll => self.collapse_all_layers(),
+            Action::TimelineExpandAll => self.expand_all_layers(),
+            Action::TimelineJumpToLayer => self.toggle_quick_switch(),
+            Action::TimelineFocusFilter => self.timeline.focus_filter = true,
         }
         None
     }

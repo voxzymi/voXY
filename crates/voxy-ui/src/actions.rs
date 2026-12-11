@@ -114,6 +114,10 @@ pub enum Action {
     EffectReset,
     EffectSolo,
     EffectSplit,
+    TimelineCollapseAll,
+    TimelineExpandAll,
+    TimelineJumpToLayer,
+    TimelineFocusFilter,
 }
 
 /// Static description of an [`Action`].
@@ -229,6 +233,10 @@ impl Action {
         Action::EffectReset,
         Action::EffectSolo,
         Action::EffectSplit,
+        Action::TimelineCollapseAll,
+        Action::TimelineExpandAll,
+        Action::TimelineJumpToLayer,
+        Action::TimelineFocusFilter,
     ];
 
     pub fn def(self) -> ActionDef {
@@ -555,6 +563,36 @@ impl Action {
                 Layer,
                 Editor,
                 &[],
+            ),
+            // Timeline browsing (C5). Ctrl+J, Ctrl+F and Ctrl+Shift+Left/Right
+            // were free in the defaults.
+            Action::TimelineCollapseAll => def(
+                "timeline.collapse_all",
+                "Collapse All Layers",
+                Composition,
+                Editor,
+                const { &[cmd_shift(Key::ArrowLeft)] },
+            ),
+            Action::TimelineExpandAll => def(
+                "timeline.expand_all",
+                "Expand All Layers",
+                Composition,
+                Editor,
+                const { &[cmd_shift(Key::ArrowRight)] },
+            ),
+            Action::TimelineJumpToLayer => def(
+                "timeline.jump_to_layer",
+                "Jump to Layer…",
+                Composition,
+                Editor,
+                const { &[cmd(Key::J)] },
+            ),
+            Action::TimelineFocusFilter => def(
+                "timeline.filter_layers",
+                "Filter Layers",
+                Composition,
+                Editor,
+                const { &[cmd(Key::F)] },
             ),
         }
     }
@@ -952,6 +990,30 @@ mod tests {
     #[test]
     fn default_shortcuts_do_not_collide() {
         let conflicts = Keymap::default().conflicts();
+        assert!(conflicts.is_empty(), "{conflicts:?}");
+    }
+
+    #[test]
+    fn timeline_browsing_actions_are_rebindable_and_conflict_free() {
+        let mut km = Keymap::default();
+        for (action, text) in [
+            (Action::TimelineJumpToLayer, "Ctrl+J"),
+            (Action::TimelineFocusFilter, "Ctrl+F"),
+            (Action::TimelineCollapseAll, "Ctrl+Shift+Left"),
+            (Action::TimelineExpandAll, "Ctrl+Shift+Right"),
+        ] {
+            assert_eq!(km.bindings(action), vec![shortcut_from_text(text).unwrap()]);
+            assert_eq!(Action::from_id(action.id()), Some(action));
+        }
+        let conflicts = km.conflicts();
+        assert!(conflicts.is_empty(), "{conflicts:?}");
+        // Rebinding one is the normal override path and stays conflict-free.
+        let taken = km.assign(
+            Action::TimelineJumpToLayer,
+            shortcut_from_text("Ctrl+Alt+J").unwrap(),
+        );
+        assert!(taken.is_empty(), "{taken:?}");
+        let conflicts = km.conflicts();
         assert!(conflicts.is_empty(), "{conflicts:?}");
     }
 
