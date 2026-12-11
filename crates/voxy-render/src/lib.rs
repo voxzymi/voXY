@@ -39,6 +39,11 @@ fn same_wgpu_as_vello(device: &wgpu::Device) -> &voxy_vector::wgpu::Device {
     device
 }
 
+/// Version of the renderer's output. Bump it when the same document renders
+/// differently (a shader fix, a colour change): thumbnail cache keys include
+/// it, so cached thumbnails from older builds are not reused.
+pub const RENDERER_VERSION: u32 = 1;
+
 /// Which frame to render, and how.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrameRequest {

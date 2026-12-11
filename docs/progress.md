@@ -1210,3 +1210,62 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+# C1: image thumbnails (build, branch `claude/c1-thumbs-build`)
+
+Design note `docs/design-thumbnails.md` (branch `claude/c1-thumbnails-note`)
+approved by the owner with the recommended answers Q1 to Q10. Built on `main`
+only; T5 onward waits for PR #11 (U-G) to merge (Q10).
+
+| Step | Content | State |
+|---|---|---|
+| T1 | `voxy-thumbs` crate: FNV-1a 128 keys, byte LRU, disk cache | done |
+| T2 | Scheduler: want/get/poll, priority, cancel, debounce, workers | done |
+| T3 | GPU path: own `Compositor`, comps and stills via `render_frame` | done |
+| T4 | Video posters: own decoders, exact frame with time limit | done |
+| T5 | Grid tiles + info header (needs #11) | pending |
+| T6 | Hover scrub | pending |
+| T7 | Preferences, Settings, Clear; close the `deferred.md` row | pending |
+| T8 | Effect previews API + sample image | pending |
+
+Notes:
+- `voxy-render` gained only `RENDERER_VERSION` (part of every key).
+- T2 simplification: the note's 1 render + 2 decode + 1 disk threads are
+  `ThumbPrefs::workers` (default 2) general workers; the GPU renderer
+  serializes its renders behind one lock, and disk reads/writes run on the
+  workers under the cache's mutex. The disk cache opens (and scans) on the
+  first worker use, never on the UI thread. `poll(max)` caps uploads per
+  frame (the UI passes 8 in T5).
+- T3: `GpuThumbRenderer` owns its own `Compositor` (one lock = the single
+  render thread); footage goes through a scratch document (one comp, one
+  footage layer, transparent background, the project's working space).
+  The compositor's caches are dropped between jobs (they are keyed by asset
+  ID and path, so a file edited in place would otherwise be reused).
+  GPU tests check pixels by value instead of PNG goldens (no binary files
+  added); `thumbnail_activity_never_changes_export_or_document` checks the
+  export frame is byte-identical before and after heavy thumbnail work and
+  the document JSON is unchanged. Ran on Linux lavapipe (llvmpipe) with
+  `VOXY_REQUIRE_GPU=1`: all pass. Windows/macOS GPU paths unverified.
+- T4: `VideoPool` keeps the service's own decoders on one decode thread
+  (FFmpeg decoders are not `Send`, so the note's "2 decode threads" became
+  one); at most 2 warm decoders, reopened when the file's stamp changes.
+  Exact frame within the 2 s job limit, checked against the cancel token
+  between decode steps; on timeout the result is approximate (memory only,
+  made again on the next 10 s re-check). Scrub positions (`ThumbTime::Scrub`)
+  take the keyframe at or before the target (used by T6). Decode errors fail
+  the footage thumbnail with the decoder's reason. Media files are re-checked
+  (`stat`) at most every 10 s per path.
+- Still needed for T5 to T8: Grid tile / info header glue in `voxy-ui`
+  (textures from `poll(8)`, placeholders, warning badge, device-lost
+  fallback, `GpuThumbRenderer::set_external` with the viewport's OpenFX
+  runtime and a real `plugin_stamp`), hover scrub UI, the `[thumbnails]`
+  preferences and Clear button (`DiskCache::clear`), effect previews.
+- No new third-party dependency (`image`, `serde_json`, `tracing`,
+  `thiserror` are already in the workspace).
+- Found along the way (not fixed, unverified): `voxy-render`'s
+  `Compositor` caches images by asset ID and path only, so an image file
+  edited in place may keep showing the old pixels in the viewport until the
+  project folder changes; worth a check.
+- Clippy: run with `--no-deps` for `voxy-thumbs`; workspace-wide clippy still
+  stops on the pre-existing `map_unwrap_or` sites in `voxy-core` (fixed by
+  PR #12).
