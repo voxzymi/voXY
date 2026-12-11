@@ -114,6 +114,10 @@ pub enum Action {
     EffectReset,
     EffectSolo,
     EffectSplit,
+    /// Opens the command palette (C4).
+    EditCommandPalette,
+    /// Opens the searchable shortcut cheat sheet (Help menu, C4).
+    HelpShortcutCheatSheet,
 }
 
 /// Static description of an [`Action`].
@@ -229,6 +233,8 @@ impl Action {
         Action::EffectReset,
         Action::EffectSolo,
         Action::EffectSplit,
+        Action::EditCommandPalette,
+        Action::HelpShortcutCheatSheet,
     ];
 
     pub fn def(self) -> ActionDef {
@@ -341,7 +347,9 @@ impl Action {
                     "Composition Settings…",
                     Composition,
                     Global,
-                    const { &[cmd(Key::K)] },
+                    // Was Ctrl/Cmd+K, which the command palette (C4) now has;
+                    // the After Effects preset puts it back on Ctrl+K.
+                    const { &[cmd_shift(Key::K)] },
                 )
             },
             Action::EditUndo => def(
@@ -556,6 +564,29 @@ impl Action {
                 Editor,
                 &[],
             ),
+            // Command palette (C4). Ctrl+K on Windows and Linux, Cmd+K on
+            // macOS; nothing else in the default keymap uses it. It opens
+            // while a text field has focus, like the file commands.
+            Action::EditCommandPalette => ActionDef {
+                fires_while_typing: true,
+                ..def(
+                    "edit.command_palette",
+                    "Command Palette",
+                    Nothing,
+                    Global,
+                    const { &[cmd(Key::K)] },
+                )
+            },
+            Action::HelpShortcutCheatSheet => ActionDef {
+                fires_while_typing: true,
+                ..def(
+                    "help.shortcut_cheat_sheet",
+                    "Shortcuts Cheat Sheet",
+                    Nothing,
+                    Global,
+                    &[],
+                )
+            },
         }
     }
 
@@ -879,6 +910,8 @@ impl KeymapPreset {
                 (Action::CompositionSettings, "Ctrl+K"),
                 (Action::EffectRemoveAll, "Ctrl+Shift+E"),
                 (Action::ProjectSelectAll, "Ctrl+A"),
+                // Ctrl+K above takes the palette's default; give it another.
+                (Action::EditCommandPalette, "Ctrl+Shift+P"),
             ],
         }
     }
@@ -1117,6 +1150,55 @@ mod tests {
             press(Key::N, Modifiers::COMMAND, false, true),
             vec![Action::FileNewComposition],
             "file commands still run while typing"
+        );
+    }
+
+    #[test]
+    fn the_command_palette_defaults_to_ctrl_or_cmd_k_and_nothing_else_uses_it() {
+        let km = Keymap::default();
+        let k = cmd(Key::K);
+        assert_eq!(km.bindings(Action::EditCommandPalette), vec![k]);
+        // The default keymap has no conflicts at all, so Ctrl/Cmd+K is free
+        // (Composition Settings used to hold it and moved to Ctrl/Cmd+Shift+K).
+        assert_eq!(
+            km.bindings(Action::CompositionSettings),
+            vec![cmd_shift(Key::K)]
+        );
+        assert!(km.conflicts().is_empty(), "{:?}", km.conflicts());
+        let owners: Vec<_> = Action::ALL
+            .iter()
+            .filter(|a| km.bindings(**a).contains(&k))
+            .collect();
+        assert_eq!(owners, [&Action::EditCommandPalette]);
+        assert_eq!(shortcut_to_text(k), "Ctrl+K");
+        // The one command key: Ctrl on Windows and Linux, Cmd on macOS.
+        let names = egui::ModifierNames::NAMES;
+        assert_eq!(k.format(&names, false), "Ctrl+K");
+        assert_eq!(k.format(&names, true), "Cmd+K");
+        assert!(Action::EditCommandPalette.def().fires_while_typing);
+        assert_eq!(
+            Action::from_id("edit.command_palette"),
+            Some(Action::EditCommandPalette)
+        );
+    }
+
+    #[test]
+    fn the_after_effects_preset_keeps_the_palette_reachable() {
+        let mut km = Keymap::default();
+        KeymapPreset::AfterEffects.apply(&mut km);
+        // Ctrl+K is Composition Settings in that preset; the palette moves.
+        assert!(
+            km.bindings(Action::CompositionSettings)
+                .contains(&cmd(Key::K))
+        );
+        assert_eq!(
+            km.bindings(Action::EditCommandPalette),
+            vec![cmd_shift(Key::P)]
+        );
+        assert!(
+            km.conflicts().is_empty(),
+            "unexpected result at line {}",
+            line!()
         );
     }
 }

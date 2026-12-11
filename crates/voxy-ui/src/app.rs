@@ -329,6 +329,7 @@ impl VoxyApp {
         // Settings dialog is modal, so shortcuts behind it do not fire.
         if self.state.shortcut_editor.is_some()
             || self.state.settings.is_some()
+            || self.state.palette.is_some()
             || self.workspace_prompt.is_some()
         {
             return;
@@ -407,6 +408,7 @@ impl VoxyApp {
                 ui.separator();
                 self.item(ui, Action::EditKeyboardShortcuts);
                 self.item(ui, Action::EditPreferences);
+                self.item(ui, Action::EditCommandPalette);
             });
             ui.menu_button("Layer", |ui| {
                 self.item(ui, Action::LayerNewSolid);
@@ -554,6 +556,7 @@ impl VoxyApp {
                 }
             });
             ui.menu_button("Help", |ui| {
+                self.item_labelled(ui, Action::HelpShortcutCheatSheet, "Keyboard Shortcuts");
                 if ui.button(format!("About {PRODUCT_NAME}")).clicked() {
                     self.show_about = true;
                 }
@@ -648,6 +651,12 @@ impl VoxyApp {
         crate::footage::show_prompt(ctx, &mut self.state);
         crate::shortcut_editor::show(ctx, &mut self.state);
         crate::settings::show(ctx, &mut self.state);
+        crate::cheat_sheet::show(ctx, &mut self.state);
+        if let Some(action) = crate::palette::show(ctx, &mut self.state)
+            && let Some(request) = self.state.perform_from_palette(action)
+        {
+            self.handle(request);
+        }
         self.workspace_prompt(ctx);
         if let Some(action) = self.pending {
             let name = self.state.display_name();

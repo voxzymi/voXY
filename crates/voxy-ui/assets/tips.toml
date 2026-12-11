@@ -141,7 +141,7 @@ text = "{action:reveal.in_file_manager} shows the selected footage's file in you
 
 [[tip]]
 id = "comp-settings"
-text = "{action:composition.settings} changes the open composition's size, rate, duration and background."
+text = "{action:composition.settings} sets this composition's size, rate, length and background."
 
 [[tip]]
 id = "comp-presets"
