@@ -542,6 +542,8 @@ pub struct Preferences {
     /// OpenFX plugins that failed three times, with the reason; they stay
     /// blocked until Retry (design §6.7).
     pub ofx_blocked: Vec<(String, String)>,
+    /// Commands run from the command palette (design §5 `[commands]`).
+    pub commands: CommandsPrefs,
     /// Top-level keys this build does not recognise, kept verbatim so a file
     /// written by a newer build survives a round trip (design §5). Not part
     /// of the schema and never goes through serde — captured after parsing
@@ -568,6 +570,40 @@ where
         .collect())
 }
 
+/// How many recently run commands the command palette remembers.
+pub const MAX_RECENT_COMMANDS: usize = 8;
+
+/// The commands the user ran from the command palette lately. Action IDs
+/// (`file.save_as`), kept as text so an ID this build does not know stays
+/// harmlessly in the file. Preferences, not the project file, so recents
+/// follow the user between projects and no project format changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CommandsPrefs {
+    /// Newest first, at most [`MAX_RECENT_COMMANDS`], no repeats.
+    #[serde(deserialize_with = "lenient_list")]
+    pub recents: Vec<String>,
+}
+
+impl CommandsPrefs {
+    /// Drops repeats and blanks and caps the list, for a file edited by hand
+    /// or written by another build.
+    pub fn tidy(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        self.recents
+            .retain(|id| !id.is_empty() && seen.insert(id.clone()));
+        self.recents.truncate(MAX_RECENT_COMMANDS);
+    }
+
+    /// Records that the command `id` was just run: it moves to the front,
+    /// and the oldest falls off past the cap.
+    pub fn note_used(&mut self, id: &str) {
+        self.recents.retain(|r| r != id);
+        self.recents.insert(0, id.to_owned());
+        self.recents.truncate(MAX_RECENT_COMMANDS);
+    }
+}
+
 impl Default for Preferences {
     fn default() -> Self {
         Preferences {
@@ -589,6 +625,7 @@ impl Default for Preferences {
             precomp_double_click: PrecompOpen::CurrentTab,
             ofx_plugin_paths: Vec::new(),
             ofx_blocked: Vec::new(),
+            commands: CommandsPrefs::default(),
             unknown: toml::Table::new(),
         }
     }
@@ -636,6 +673,7 @@ impl Preferences {
             Ok(mut prefs) => {
                 prefs.migrate();
                 prefs.effects.tidy();
+                prefs.commands.tidy();
                 prefs.capture_unknown(text);
                 prefs
             }
@@ -1331,5 +1369,61 @@ mod tests {
         // Older files have neither.
         let old = Preferences::parse("autosave_seconds = 30");
         assert!(old.shortcuts.is_empty() && old.dock_layout.is_none());
+    }
+
+    #[test]
+    fn command_recents_put_the_newest_first_and_cap_at_the_limit() {
+        let mut c = CommandsPrefs::default();
+        for id in ["a", "b", "c"] {
+            c.note_used(id);
+        }
+        assert_eq!(c.recents, ["c", "b", "a"]);
+        c.note_used("a");
+        assert_eq!(c.recents, ["a", "c", "b"], "reuse moves it to the front");
+        for n in 0..(MAX_RECENT_COMMANDS + 5) {
+            c.note_used(&format!("cmd{n}"));
+        }
+        assert_eq!(c.recents.len(), MAX_RECENT_COMMANDS);
+        assert_eq!(c.recents[0], format!("cmd{}", MAX_RECENT_COMMANDS + 4));
+        assert!(!c.recents.iter().any(|r| r == "a"), "the oldest fell off");
+    }
+
+    #[test]
+    fn command_recents_survive_a_save_and_load_without_a_version_bump() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.toml");
+        let mut p = Preferences::default();
+        p.commands.note_used("file.save");
+        p.commands.note_used("edit.undo");
+        p.save_to(&path).unwrap();
+        let loaded = Preferences::load_from(&path);
+        assert_eq!(loaded.commands.recents, ["edit.undo", "file.save"]);
+        assert_eq!(
+            loaded.meta.version, CURRENT_PREFS_VERSION,
+            "additive: no bump"
+        );
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("[commands]")
+        );
+    }
+
+    #[test]
+    fn an_older_file_without_commands_loads_with_no_recents() {
+        let p = Preferences::parse("autosave_seconds = 30\n");
+        assert_eq!(p.commands, CommandsPrefs::default());
+    }
+
+    #[test]
+    fn hand_edited_command_recents_are_tidied() {
+        let many: Vec<String> = (0..30).map(|n| format!("\"c{n}\"")).collect();
+        let text = format!(
+            "[commands]\nrecents = [\"a\", 7, \"a\", \"\", {}]\n",
+            many.join(", ")
+        );
+        let p = Preferences::parse(&text);
+        assert_eq!(p.commands.recents.len(), MAX_RECENT_COMMANDS);
+        assert_eq!(&p.commands.recents[..2], ["a", "c0"]);
     }
 }

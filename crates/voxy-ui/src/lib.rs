@@ -5,7 +5,9 @@ mod actions;
 mod app;
 #[cfg(test)]
 mod audit;
+mod cheat_sheet;
 mod clipboard;
+mod command_list;
 mod comp_dialog;
 mod comp_draft;
 mod compat;
@@ -28,6 +30,7 @@ mod media;
 mod menu;
 mod nav_time;
 mod ofx;
+mod palette;
 mod panels;
 mod prefs;
 mod project_panel;

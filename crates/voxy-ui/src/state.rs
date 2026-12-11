@@ -125,6 +125,10 @@ pub struct EditorState {
     /// The Keyboard Shortcuts dialog, while it is open.
     pub shortcut_editor: Option<crate::shortcut_editor::Editor>,
     pub settings: Option<crate::settings::Settings>,
+    /// The command palette (Ctrl/Cmd+K), while it is open.
+    pub palette: Option<crate::palette::Palette>,
+    /// The searchable shortcut cheat sheet (Help menu), while it is open.
+    pub cheat_sheet: Option<crate::cheat_sheet::CheatSheet>,
     /// The live dock layout text, kept up to date by the app so it is saved
     /// into the project's `ui_state` (per-project layout, design §6).
     pub current_layout: Option<String>,
@@ -213,6 +217,8 @@ impl EditorState {
             tip: None,
             shortcut_editor: None,
             settings: None,
+            palette: None,
+            cheat_sheet: None,
             current_layout: None,
             pending_layout: None,
             prefs: Preferences::default(),
@@ -2055,6 +2061,12 @@ impl EditorState {
             | Action::EffectReset
             | Action::EffectSolo => self.perform_effect_action(action),
             Action::EffectSplit => self.effects_preview.toggle_split(),
+            Action::EditCommandPalette => {
+                self.palette = Some(crate::palette::Palette::open(self));
+            }
+            Action::HelpShortcutCheatSheet => {
+                self.cheat_sheet = Some(crate::cheat_sheet::CheatSheet::default());
+            }
         }
         None
     }

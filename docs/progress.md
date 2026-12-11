@@ -1258,6 +1258,90 @@ not stacked on it). Task C2 of `docs/ORCHESTRATION.md`.
   effect; such a favourite shows as "Not installed, or its plugin did not
   load".
 
+## C4: Command palette and shortcuts cheat sheet (done, this branch)
+
+Branch `claude/c4-command-palette`, **stacked on `claude/c2-effects-browsing`
+(PR #18)** for the shared search index; retarget the PR to `main` once #18
+merges. Task C4 of `docs/ORCHESTRATION.md`.
+
+- **Command palette** (`voxy-ui/src/palette.rs`, drawn; `command_list.rs`,
+  UI-free logic): `Action::EditCommandPalette` (`edit.command_palette`), default
+  **Ctrl+K on Windows/Linux, Cmd+K on macOS** (the table's command key), in
+  Edit > Command Palette and rebindable in the shortcut editor. It opens even
+  while a text field has focus (like the file commands) and the same shortcut
+  closes it. A popup over every action in the table: name, category, current
+  shortcut (the live keymap), greyed with the reason (the same one the menus
+  show) when it cannot run. Fuzzy search with the C2 index
+  (`Mode::Fuzzy`: name beats keyword beats category, letters-in-order in the
+  name; the shortcut text and the action ID's words are keywords, so `ctrl+s`
+  finds Save). Empty query: recent commands first (newest first), then the
+  rest by category in menu-bar order. With a query, a recent command wins a
+  tie only. Up/Down move (wrapping), Enter runs, Esc closes, click runs.
+  Enter or a click on a greyed row runs nothing and shows its reason in the
+  footer; the palette stays open.
+- **Same code path**: a chosen command goes
+  `EditorState::perform_from_palette` -> `availability` check (as the shortcut
+  dispatcher) -> `perform`, the function every menu item and shortcut ends in,
+  so undo is identical (`a_command_run_through_the_palette_is_the_direct_path_...`
+  compares the documents and the undo result).
+- **Recents** live in preferences, `[commands] recents` (action IDs, newest
+  first, capped at 8, repeats and blanks dropped on load). Additive section,
+  so the preferences schema version is **not** bumped and there is **no
+  project-format change**. Only commands run from the palette are recorded
+  (recording every shortcut press would fill the list with Play/Pause and frame
+  steps); saved at once, never an undo step, unchanged by undo.
+- **Cheat sheet** (`cheat_sheet.rs`): `Action::HelpShortcutCheatSheet`
+  (`help.shortcut_cheat_sheet`, no default shortcut), Help > Keyboard Shortcuts.
+  A window with a search box (substring, plus shortcut text) listing command,
+  category and current shortcuts for every action; "Not set" for an unbound one.
+  It reads the live keymap each frame, so a rebound or reset shortcut shows at
+  once. A reference only; editing stays in Edit > Keyboard Shortcuts….
+- **Conflicts**: `Keymap::conflicts` found **one**: Composition Settings
+  already held Ctrl/Cmd+K by default. The palette takes Ctrl/Cmd+K (the
+  convention) and **Composition Settings' default moves to Ctrl/Cmd+Shift+K**
+  (free); the default keymap again has no conflicts (test
+  `the_command_palette_defaults_to_ctrl_or_cmd_k_and_nothing_else_uses_it`).
+  A user who never rebound Composition Settings gets the palette on Ctrl+K
+  where they had Composition Settings; saved overrides are untouched. The
+  "After Effects style" preset still gives Ctrl+K to Composition Settings (as
+  before), which takes it from the palette, so that preset also gives the
+  palette **Ctrl+Shift+P** (free). The Tip of the Day for Composition Settings
+  was shortened to stay within two lines with the longer shortcut. Also: on
+  every platform egui's text fields treat the Ctrl modifier + K as "delete to
+  end of line"; on Windows and Linux (Ctrl is the command key) the dispatcher
+  consumes Ctrl+K before a text field sees it, so it opens the palette instead;
+  on macOS Cmd+K is a different modifier and is untouched.
+- **Tests** (headless): fuzzy ranking over the real action table, category
+  order, recents first / newest first / unknown and repeated IDs / tie-break,
+  disabled actions listed with reason and never `runnable`, live-keymap
+  shortcuts (rebound shortcut searchable, old one not), cheat sheet blank and
+  filtered lists, selection stepping (`command_list`); opening through the
+  action table, Enter / Esc / Ctrl+K toggle / arrows on a headless egui frame,
+  greyed Enter stays open with the reason, palette run == direct run and one
+  undo step, a command that cannot run is neither run nor remembered, recents
+  saved and reloaded (`palette`); the cheat sheet paints a rebound shortcut and
+  "Not set" and never edits the document or keymap (`cheat_sheet`); recents
+  order / cap / persistence without a version bump / tidy-on-load (`prefs`);
+  default shortcut and preset (`actions`).
+- **Not verified here** (no display): how the popup looks and feels (row
+  spacing, selection colour, hover tooltip, scroll-into-view while holding an
+  arrow key), keyboard focus in the search box on every platform, the macOS
+  Cmd+K key itself (only the shortcut's formatting is tested), and the
+  cheat sheet window's size and scrolling. Owner: open the palette with an
+  empty project (greyed commands) and with a layer selected.
+- **Likely merge-conflict spots with C3 (FX Console)**: `actions.rs` (both
+  append enum variants, `ALL` entries and `def` arms at the end),
+  `state.rs` (new `EditorState` fields next to `settings`, and new `perform`
+  arms after `EffectSplit`), `app.rs` (the `dialogs()` list, the
+  `shortcuts()` guard, a menu line), `lib.rs` (the `mod` list) and possibly
+  `prefs.rs` (a new section field before `unknown`). All additive.
+
+### Found along the way (C4)
+
+- Nothing new beyond the C2 items (`map_unwrap_or` and `needless_range_loop`
+  clippy failures on Rust 1.100, run here with `-A` for those pre-existing
+  sites only).
+
 ## Next, in order (UX overhaul)
 
 1. **U-E — preferences foundation** — **complete** (see the U-E section above;
