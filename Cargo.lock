@@ -3977,6 +3977,7 @@ dependencies = [
  "voxy-media",
  "voxy-ofx-host",
  "voxy-render",
+ "voxy-vector",
  "wgpu",
 ]
 

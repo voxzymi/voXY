@@ -19,12 +19,12 @@ mod plan;
 
 pub use compositor::{
     ChainStats, Compositor, NestedStats, NoVideo, OUTPUT_FORMAT, OutputAlpha, RenderError,
-    RenderReport, RgbaImage, VideoFrames, VideoUploadStats, WORKING_FORMAT,
+    RenderReport, RgbaImage, ShapeStats, VideoFrames, VideoUploadStats, WORKING_FORMAT,
 };
 pub use gpu::{GpuContext, GpuError};
 pub use plan::{
-    ChainPlan, DrawOp, DrawSource, EffectNode, EffectsView, RenderPlan, RenderSettings,
-    working_premultiplied,
+    ChainPlan, DrawOp, DrawSource, EffectNode, EffectsView, MAX_SHAPE_TEXELS, RenderPlan,
+    RenderSettings, ShapePlan, shape_raster_factor, working_premultiplied,
 };
 
 pub use wgpu;

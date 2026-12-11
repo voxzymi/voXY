@@ -2,8 +2,10 @@
 
 mod chain;
 mod lut;
+mod shape;
 
 pub use chain::ChainStats;
+pub use shape::ShapeStats;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -186,6 +188,8 @@ enum Bind {
     Video(usize),
     Nested(u64),
     Chain(u64),
+    /// A shape picture by content key.
+    Shape(u64),
     /// The result of the adjustment layer being drawn.
     Adjust,
 }
@@ -275,6 +279,11 @@ pub struct Compositor {
     adjust: Option<chain::ChainEntry>,
     /// Uniforms for drawing layer inputs, apart from the composite's.
     input_uniforms: Option<(wgpu::Buffer, wgpu::BindGroup, u64)>,
+    /// vello and the shape paint pass, created on the first shape layer.
+    shape_gpu: Option<shape::ShapeGpu>,
+    /// Rendered shape pictures by content key.
+    shapes: HashMap<u64, shape::ShapeEntry>,
+    shape_stats: ShapeStats,
 }
 
 impl std::fmt::Debug for Compositor {
@@ -631,6 +640,9 @@ impl Compositor {
             backdrop: None,
             adjust: None,
             input_uniforms: None,
+            shape_gpu: None,
+            shapes: HashMap::new(),
+            shape_stats: ShapeStats::default(),
         }
     }
 
@@ -801,6 +813,7 @@ impl Compositor {
         report.missing_effects += plan.missing_effects;
         self.trim_nested();
         self.trim_chains();
+        self.trim_shapes();
         report
     }
 
@@ -835,6 +848,10 @@ impl Compositor {
                 DrawSource::Chain { chain, .. } => {
                     nested_keys[i] =
                         self.render_chain(device, queue, assets, video, chain, depth, report);
+                }
+                // A shape picture is rasterized (and submitted) on its own.
+                DrawSource::Shape { shape, .. } => {
+                    nested_keys[i] = self.render_shape(device, queue, shape);
                 }
                 // Nested compositions an adjustment layer reads are
                 // rendered now: rendering one mid-composite would overwrite
@@ -882,7 +899,8 @@ impl Compositor {
                 DrawSource::Solid(_)
                 | DrawSource::Comp { .. }
                 | DrawSource::Chain { .. }
-                | DrawSource::Adjustment { .. } => {}
+                | DrawSource::Adjustment { .. }
+                | DrawSource::Shape { .. } => {}
             }
         }
 
@@ -946,6 +964,17 @@ impl Compositor {
                     draw.local_size,
                     Some(Bind::Adjust),
                 ),
+                DrawSource::Shape { opacity, .. } => {
+                    let Some(key) = nested_keys[i] else {
+                        continue;
+                    };
+                    (
+                        [*opacity, 0.0, 0.0, 0.0],
+                        1,
+                        draw.local_size,
+                        Some(Bind::Shape(key)),
+                    )
+                }
                 DrawSource::Chain { opacity, .. } => {
                     let Some(key) = nested_keys[i] else {
                         continue;
@@ -1195,6 +1224,10 @@ impl Compositor {
                 .chains
                 .get(&key)
                 .map_or(&self.blank_image, chain::ChainEntry::draw_group),
+            Some(Bind::Shape(key)) => self
+                .shapes
+                .get(&key)
+                .map_or(&self.blank_image, |e| &e.bind_group),
             Some(Bind::Adjust) => self
                 .adjust
                 .as_ref()

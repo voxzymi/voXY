@@ -15,7 +15,7 @@ use std::sync::Arc;
 use voxy_core::glam::{DAffine2, DVec2};
 use voxy_core::{
     AssetId, BlendMode, EvaluatedComp, EvaluatedContent, EvaluatedEffect, EvaluatedLayer,
-    LinearRgba, Nested, Time, Value, WorkingSpace,
+    EvaluatedShapeItem, LinearRgba, Nested, Time, Value, WorkingSpace,
 };
 
 use crate::kernels::Kernel;
@@ -98,6 +98,168 @@ pub enum DrawSource {
     /// over the whole composition, and the result replaces what was
     /// there, mixed by `opacity` and the draw's blend mode.
     Adjustment { chain: Arc<ChainPlan>, opacity: f32 },
+    /// A shape layer's items (design-shapes §6): rasterized with vello as
+    /// coverage, coloured in the working space, into a picture covering
+    /// the draw's quad (`local_size`), then drawn like an image with
+    /// `opacity`. As a chain source it is rasterized straight into the
+    /// chain's texture instead.
+    Shape { shape: Arc<ShapePlan>, opacity: f32 },
+}
+
+/// The largest picture side a shape is rasterized at, in texels
+/// (design-shapes §6.3); a larger picture is clipped.
+pub const MAX_SHAPE_TEXELS: u32 = 8192;
+
+/// What a [`DrawSource::Shape`] draws, and where its picture's texels lie.
+///
+/// The picture covers the quad `0..size` of the *quad frame*. Without
+/// effects the quad frame is the plan's output pixel grid (the shape is
+/// rasterized sharp at output resolution, design-shapes §6.3); as a chain
+/// source or a layer input it is the layer's own pixels shifted to the
+/// shape's bounds, at [`ShapePlan::texel_scale`] texels per pixel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapePlan {
+    /// The visible items as evaluated, index 0 on top.
+    pub items: Vec<EvaluatedShapeItem>,
+    /// Layer-local pixels to the quad frame.
+    pub quad_from_local: DAffine2,
+    /// Quad size in quad units (whole units).
+    pub size: DVec2,
+    /// Picture texels per quad unit: 1 in the output grid, the chain scale
+    /// times `k` for layer inputs.
+    pub texel_scale: f64,
+    pub working_space: WorkingSpace,
+    /// [`ShapePlan::content_key`].
+    key: u64,
+}
+
+impl ShapePlan {
+    pub fn new(
+        items: Vec<EvaluatedShapeItem>,
+        quad_from_local: DAffine2,
+        size: DVec2,
+        texel_scale: f64,
+        working_space: WorkingSpace,
+    ) -> Self {
+        let mut plan = ShapePlan {
+            items,
+            quad_from_local,
+            size,
+            texel_scale,
+            working_space,
+            key: 0,
+        };
+        let mut h = Fnv::new();
+        plan.hash_into(&mut h);
+        plan.key = h.0;
+        plan
+    }
+
+    /// A stable hash of everything that decides the picture: every node,
+    /// item transform and paint parameter as exact bits, the placement,
+    /// size, raster scale and working space (design-shapes §6.4). The AA
+    /// mode is fixed (analytic area coverage). A shape edit changes it, so
+    /// a cached picture is never shown stale.
+    pub fn content_key(&self) -> u64 {
+        self.key
+    }
+
+    /// The picture's size in texels (each side at least 1 and at most
+    /// [`MAX_SHAPE_TEXELS`]).
+    pub fn texels(&self) -> (u32, u32) {
+        let side = |v: f64| {
+            let t = (v * self.texel_scale).ceil();
+            if t.is_finite() {
+                (t as u32).clamp(1, MAX_SHAPE_TEXELS)
+            } else {
+                1
+            }
+        };
+        (side(self.size.x), side(self.size.y))
+    }
+
+    fn hash_into(&self, h: &mut Fnv) {
+        h.u32(0x5A9E);
+        h.u64(self.items.len() as u64);
+        for item in &self.items {
+            h.u64(item.id.raw());
+            h.value(&Value::Path(Arc::clone(&item.path)));
+            for v in item.transform.to_cols_array() {
+                h.f64(v);
+            }
+            h.f64(item.opacity);
+            match &item.fill {
+                Some(f) => {
+                    h.u32(1);
+                    h.u32(f.rule as u32);
+                    h.value(&Value::Color(f.color));
+                    h.f64(f.opacity);
+                }
+                None => h.u32(0),
+            }
+            match &item.stroke {
+                Some(s) => {
+                    h.u32(1);
+                    h.u32(s.cap as u32);
+                    h.u32(s.join as u32);
+                    h.f64(s.width);
+                    h.value(&Value::Color(s.color));
+                    h.f64(s.opacity);
+                    h.f64(s.miter_limit);
+                    match &s.dash {
+                        Some((lengths, offset)) => {
+                            h.u64(lengths.len() as u64 + 1);
+                            for l in lengths {
+                                h.f64(*l);
+                            }
+                            h.f64(*offset);
+                        }
+                        None => h.u64(0),
+                    }
+                }
+                None => h.u32(0),
+            }
+        }
+        for v in self.quad_from_local.to_cols_array() {
+            h.f64(v);
+        }
+        h.f64(self.size.x);
+        h.f64(self.size.y);
+        h.f64(self.texel_scale);
+        h.u32(match self.working_space {
+            WorkingSpace::Linear => 0,
+            WorkingSpace::SrgbCompat => 1,
+        });
+    }
+}
+
+/// The shape raster factor `k` (design-shapes §6.3, Q3): the largest scale
+/// factor of `output_from_local` over the preview scale, clamped to 1..=4
+/// and rounded up to a quarter, so a scaled-up shape under effects stays
+/// sharp.
+pub fn shape_raster_factor(output_from_local: DAffine2, preview_scale: f64) -> f64 {
+    let m = output_from_local.matrix2;
+    // Largest singular value of the 2×2 matrix.
+    let (a, b, c, d) = (m.x_axis.x, m.y_axis.x, m.x_axis.y, m.y_axis.y);
+    let s1 = a * a + b * b + c * c + d * d;
+    let det = a * d - b * c;
+    let largest = (0.5 * (s1 + (s1 * s1 - 4.0 * det * det).max(0.0).sqrt())).sqrt();
+    let k = largest / preview_scale.max(1e-9);
+    if !k.is_finite() {
+        return 1.0;
+    }
+    ((k.clamp(1.0, 4.0) * 4.0).ceil() / 4.0).min(4.0)
+}
+
+/// A shape's local quad: its bounds rounded out to whole layer pixels.
+/// Returns the origin (layer pixels) and size, or `None` if it draws
+/// nothing.
+fn local_quad(items: &[EvaluatedShapeItem]) -> Option<(DVec2, DVec2)> {
+    let r = voxy_vector::layer_bounds(items)?;
+    let min = DVec2::new(r.x0.floor(), r.y0.floor());
+    let max = DVec2::new(r.x1.ceil(), r.y1.ceil());
+    let size = (max - min).max(DVec2::ONE);
+    Some((min, size))
 }
 
 impl DrawSource {
@@ -129,6 +291,10 @@ impl DrawSource {
             },
             DrawSource::Chain { chain, opacity } => DrawSource::Chain {
                 chain: Arc::clone(chain),
+                opacity: opacity * factor,
+            },
+            DrawSource::Shape { shape, opacity } => DrawSource::Shape {
+                shape: Arc::clone(shape),
                 opacity: opacity * factor,
             },
         }
@@ -327,6 +493,8 @@ pub fn working_premultiplied(color: LinearRgba, space: WorkingSpace) -> [f32; 4]
 /// Collects the draws of one plan.
 struct Builder<'a> {
     settings: RenderSettings,
+    /// This plan's output size in pixels (shapes are clipped to it).
+    out_size: DVec2,
     space: WorkingSpace,
     draws: Vec<DrawOp>,
     skipped: usize,
@@ -341,15 +509,39 @@ impl Builder<'_> {
     /// A layer's own content as one draw source with `opacity` (never a
     /// chain), or `None` when it draws nothing. `count` adds a nested
     /// plan's statistics to this plan's (not for layer inputs, which are
-    /// drawn again elsewhere).
+    /// drawn again elsewhere). The last value is where the source's quad
+    /// starts in layer pixels (zero except for shapes, whose quad is their
+    /// bounds). `base` maps the layer's composition to output pixels.
     fn plain_source(
         &mut self,
         l: &EvaluatedLayer,
         opacity: f32,
         count: bool,
-    ) -> Option<(DrawSource, Option<DVec2>)> {
+        base: DAffine2,
+    ) -> Option<(DrawSource, Option<DVec2>, DVec2)> {
+        if let EvaluatedContent::Shape { items } = &l.content {
+            // In layer pixels, at the preview scale times k (§6.3).
+            let (origin, size) = local_quad(items)?;
+            let scale =
+                self.settings.scale * shape_raster_factor(base * l.world, self.settings.scale);
+            let shape = ShapePlan::new(
+                items.clone(),
+                DAffine2::from_translation(-origin),
+                size,
+                scale,
+                self.space,
+            );
+            return Some((
+                DrawSource::Shape {
+                    shape: Arc::new(shape),
+                    opacity,
+                },
+                Some(size),
+                origin,
+            ));
+        }
         let space = self.space;
-        Some(match &l.content {
+        let (source, size) = match &l.content {
             EvaluatedContent::Solid { color, size } => {
                 if size.x <= 0.0 || size.y <= 0.0 {
                     return None;
@@ -414,17 +606,63 @@ impl Builder<'_> {
                 }
                 Nested::OutsideChild | Nested::Missing => return None,
             },
-            // Adjustment layers have no pixels of their own. Shape layers
-            // are evaluated but not rendered until F3 (vello coverage,
-            // design-shapes §6): they draw nothing.
+            // Adjustment layers have no pixels of their own; shapes are
+            // handled above.
             EvaluatedContent::Adjustment | EvaluatedContent::Shape { .. } => return None,
+        };
+        Some((source, size, DVec2::ZERO))
+    }
+
+    /// A shape layer without effects: its picture covers its bounds mapped
+    /// to output pixels, clipped to the output and rounded out to whole
+    /// pixels, and is drawn 1:1 there. `None` if nothing is visible.
+    fn direct_shape(
+        &self,
+        items: &[EvaluatedShapeItem],
+        output_from_local: DAffine2,
+        opacity: f32,
+        blend: BlendMode,
+    ) -> Option<DrawOp> {
+        let r = voxy_vector::layer_bounds(items)?;
+        let corners = [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)]
+            .map(|(x, y)| output_from_local.transform_point2(DVec2::new(x, y)));
+        let lo = corners.iter().fold(DVec2::INFINITY, |a, c| a.min(*c));
+        let hi = corners.iter().fold(DVec2::NEG_INFINITY, |a, c| a.max(*c));
+        let lo = lo.floor().max(DVec2::ZERO);
+        let max_side = f64::from(MAX_SHAPE_TEXELS);
+        let hi = hi.ceil().min(self.out_size).min(lo + max_side);
+        if !(lo.x < hi.x && lo.y < hi.y) {
+            return None;
+        }
+        let size = hi - lo;
+        let shape = ShapePlan::new(
+            items.to_vec(),
+            DAffine2::from_translation(-lo) * output_from_local,
+            size,
+            1.0,
+            self.space,
+        );
+        Some(DrawOp {
+            source: DrawSource::Shape {
+                shape: Arc::new(shape),
+                opacity,
+            },
+            local_size: Some(size),
+            output_from_local: DAffine2::from_translation(lo),
+            blend,
         })
     }
 
     /// Fills in the layer inputs of `nodes` (Q-E1): each referenced layer
     /// of `eval` that is active now, as its plain source placed in the
     /// effect layer's space (`world` maps that space to `eval`'s pixels).
-    fn resolve_inputs(&mut self, nodes: &mut [EffectNode], eval: &EvaluatedComp, world: DAffine2) {
+    fn resolve_inputs(
+        &mut self,
+        nodes: &mut [EffectNode],
+        eval: &EvaluatedComp,
+        world: DAffine2,
+        base: DAffine2,
+    ) {
         if world.matrix2.determinant().abs() < 1e-12 {
             return;
         }
@@ -438,13 +676,13 @@ impl Builder<'_> {
                 let Some(b) = eval.layers.iter().find(|l| l.id == *id) else {
                     continue;
                 };
-                if let Some((source, size)) = self.plain_source(b, 1.0, false) {
+                if let Some((source, size, origin)) = self.plain_source(b, 1.0, false, base) {
                     inputs.push((
                         Arc::from(name),
                         Arc::new(LayerInput {
                             source,
                             size,
-                            from_input: inverse * b.world,
+                            from_input: inverse * b.world * DAffine2::from_translation(origin),
                         }),
                     ));
                 }
@@ -503,7 +741,7 @@ impl Builder<'_> {
             // layer's opacity applies after them.
             let layer_opacity = effective as f32;
             let opacity = if chain { 1.0 } else { layer_opacity };
-            let (source, local_size) = match &l.content {
+            let source_and_size = match &l.content {
                 // Effects need the child as one picture, so a collapsed
                 // precomp with effects renders offscreen like any other.
                 EvaluatedContent::Precomp {
@@ -524,7 +762,7 @@ impl Builder<'_> {
                         continue;
                     }
                     let comp = DVec2::new(f64::from(eval.width), f64::from(eval.height));
-                    self.resolve_inputs(&mut nodes, eval, DAffine2::IDENTITY);
+                    self.resolve_inputs(&mut nodes, eval, DAffine2::IDENTITY, base);
                     self.draws.push(DrawOp {
                         source: DrawSource::Adjustment {
                             chain: Arc::new(ChainPlan::new(
@@ -542,23 +780,35 @@ impl Builder<'_> {
                     });
                     continue;
                 }
-                _ => match self.plain_source(l, opacity, true) {
+                // Without effects a shape is rasterized straight in the
+                // output grid, so it stays sharp at any scale (§6.3).
+                EvaluatedContent::Shape { items } if !chain => {
+                    if let Some(draw) =
+                        self.direct_shape(items, base * l.world, layer_opacity, l.blend)
+                    {
+                        self.draws.push(draw);
+                    }
+                    continue;
+                }
+                _ => match self.plain_source(l, opacity, true, base) {
                     Some(s) => s,
                     None => continue,
                 },
             };
+            let (source, local_size, origin) = source_and_size;
+            // The layer's pixels, shifted to where its source's quad starts.
+            let world = l.world * DAffine2::from_translation(origin);
             if chain {
-                self.resolve_inputs(&mut nodes, eval, l.world);
+                self.resolve_inputs(&mut nodes, eval, world, base);
             }
             let source = if chain {
+                // A shape chain runs at k times the preview scale (§6.3).
+                let scale = match &source {
+                    DrawSource::Shape { shape, .. } => shape.texel_scale,
+                    _ => self.settings.scale,
+                };
                 DrawSource::Chain {
-                    chain: Arc::new(ChainPlan::new(
-                        source,
-                        local_size,
-                        nodes,
-                        self.settings.scale,
-                        space,
-                    )),
+                    chain: Arc::new(ChainPlan::new(source, local_size, nodes, scale, space)),
                     opacity: layer_opacity,
                 }
             } else {
@@ -568,7 +818,7 @@ impl Builder<'_> {
                 source,
                 local_size,
                 blend: l.blend,
-                output_from_local: base * l.world,
+                output_from_local: base * world,
             });
         }
     }
@@ -600,6 +850,7 @@ impl RenderPlan {
         ));
         let mut b = Builder {
             settings,
+            out_size: DVec2::new(f64::from(width), f64::from(height)),
             space: eval.working_space,
             draws: Vec::new(),
             skipped: 0,
@@ -683,7 +934,7 @@ fn collect_source_assets(source: &DrawSource, out: &mut Vec<AssetId>) {
         DrawSource::Image { asset, .. } | DrawSource::Video { asset, .. } => out.push(*asset),
         DrawSource::Comp { plan, .. } => plan.collect_assets(out),
         DrawSource::Chain { chain, .. } => collect_source_assets(&chain.source, out),
-        DrawSource::Solid(_) | DrawSource::Adjustment { .. } => {}
+        DrawSource::Solid(_) | DrawSource::Adjustment { .. } | DrawSource::Shape { .. } => {}
     }
 }
 
@@ -725,6 +976,11 @@ fn hash_source(source: &DrawSource, h: &mut Fnv) {
             h.u32(6);
             h.f32(*opacity);
             h.u64(chain.key);
+        }
+        DrawSource::Shape { shape, opacity } => {
+            h.u32(7);
+            h.f32(*opacity);
+            h.u64(shape.key);
         }
     }
 }
@@ -932,12 +1188,20 @@ mod tests {
         );
     }
 
-    /// Until F3 renders them, shape layers (with or without effects) plan
-    /// no draws and never panic.
+    /// A shape layer without effects is rasterized in the output grid over
+    /// its clipped bounds; with effects it becomes a chain at k times the
+    /// preview scale, in a frame shifted to its bounds (design-shapes §6.3).
     #[test]
-    fn shape_layers_draw_nothing_yet() {
+    fn shape_layers_plan_direct_and_chain_draws() {
         use voxy_core::command::{AddEffect, AddShapeLayer};
-        let mut doc = Document::with_comp("Plan", CompSettings::default());
+        let mut doc = Document::with_comp(
+            "Plan",
+            CompSettings {
+                width: 200,
+                height: 100,
+                ..CompSettings::default()
+            },
+        );
         let comp = doc.main_comp.unwrap();
         AddShapeLayer {
             comp,
@@ -951,14 +1215,26 @@ mod tests {
         .apply(&mut doc)
         .unwrap();
         let eval = evaluate(&doc, comp, Time::ZERO).unwrap();
-        assert!(matches!(
-            eval.layers[0].content,
-            voxy_core::EvaluatedContent::Shape { .. }
-        ));
+        let plan = RenderPlan::build(&eval, &RenderSettings::at_scale(0.5));
+        assert_eq!(plan.draws.len(), 1);
+        let DrawSource::Shape { shape, opacity } = &plan.draws[0].source else {
+            panic!("{:?}", plan.draws[0].source)
+        };
+        assert_eq!(*opacity, 1.0);
+        assert_eq!(shape.texel_scale, 1.0, "output grid");
+        // The ellipse is centred in the comp: 100×50 at half scale is
+        // 25..75 × 12.5..37.5, rounded out to whole output pixels.
+        assert_eq!(plan.draws[0].local_size, Some(DVec2::new(50.0, 26.0)));
         assert_eq!(
-            RenderPlan::build(&eval, &RenderSettings::default()).draws,
-            []
+            plan.draws[0].output_from_local,
+            DAffine2::from_translation(DVec2::new(25.0, 12.5).floor())
         );
+        let key = plan.content_key();
+        assert_eq!(
+            RenderPlan::build(&eval, &RenderSettings::at_scale(0.5)).content_key(),
+            key
+        );
+
         let layer = doc.main().unwrap().layers[0].id;
         AddEffect {
             layer,
@@ -973,10 +1249,38 @@ mod tests {
         .apply(&mut doc)
         .unwrap();
         let eval = evaluate(&doc, comp, Time::ZERO).unwrap();
+        let plan = RenderPlan::build(&eval, &RenderSettings::default());
+        let DrawSource::Chain { chain, .. } = &plan.draws[0].source else {
+            panic!("{:?}", plan.draws[0].source)
+        };
+        let DrawSource::Shape { shape, .. } = &chain.source else {
+            panic!("{:?}", chain.source)
+        };
+        assert_eq!(chain.source_size, Some(DVec2::new(100.0, 50.0)));
         assert_eq!(
-            RenderPlan::build(&eval, &RenderSettings::default()).draws,
-            []
+            shape.quad_from_local,
+            DAffine2::from_translation(DVec2::new(50.0, 25.0))
         );
+        assert_eq!(chain.scale, 1.0, "unscaled layer: k = 1");
+        // The quad starts at the bounds' corner: comp centre minus half.
+        let corner = plan.draws[0]
+            .output_from_local
+            .transform_point2(DVec2::ZERO);
+        assert_eq!(corner, DVec2::new(50.0, 25.0));
+    }
+
+    #[test]
+    fn shape_raster_factor_follows_world_scale() {
+        let f = |s: f64, preview: f64| {
+            shape_raster_factor(DAffine2::from_scale(DVec2::new(s, 0.5)), preview)
+        };
+        assert_eq!(f(1.0, 1.0), 1.0);
+        assert_eq!(f(0.25, 1.0), 1.0, "never below 1");
+        assert_eq!(f(2.1, 1.0), 2.25, "rounded up to a quarter");
+        assert_eq!(f(9.0, 1.0), 4.0, "at most 4");
+        assert_eq!(f(1.0, 0.5), 2.0, "relative to the preview scale");
+        let rotated = DAffine2::from_scale_angle_translation(DVec2::splat(3.0), 0.7, DVec2::ONE);
+        assert_eq!(shape_raster_factor(rotated, 1.0), 3.0);
     }
 
     #[test]

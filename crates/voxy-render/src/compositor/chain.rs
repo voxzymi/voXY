@@ -167,6 +167,7 @@ enum SourceBind {
     Image(AssetId),
     Video(usize),
     Nested(u64),
+    Shape(u64),
 }
 
 impl Compositor {
@@ -197,18 +198,28 @@ impl Compositor {
         // Prepare the source with this chain's own encoder, so it is ready
         // before the chain's passes in the same submission.
         let space = chain.working_space;
-        let (bind, size, color, mode) = self.prepare_source(
-            device,
-            queue,
-            &mut encoder,
-            assets,
-            video,
-            &chain.source,
-            chain.source_size,
-            space,
-            depth,
-            report,
-        )?;
+        // A shape is rasterized straight into the chain's first texture
+        // below, at the chain's texel grid (design-shapes §6.3).
+        let shape = match &chain.source {
+            DrawSource::Shape { shape, .. } => Some(Arc::clone(shape)),
+            _ => None,
+        };
+        let (bind, size, color, mode) = if shape.is_some() {
+            (SourceBind::Blank, chain.source_size, [0.0; 4], 0)
+        } else {
+            self.prepare_source(
+                device,
+                queue,
+                &mut encoder,
+                assets,
+                video,
+                &chain.source,
+                chain.source_size,
+                space,
+                depth,
+                report,
+            )?
+        };
         // The layers the effects read (Q-E1), prepared the same way; one
         // that cannot be drawn reads as transparent.
         let mut inputs: Vec<Vec<Option<Prepared>>> = Vec::new();
@@ -306,10 +317,26 @@ impl Compositor {
             color,
             mode: [mode, 0, 0, 0],
         };
-        self.ensure_layer_uniforms(device, self.uniform_stride);
-        let (buffer, uniforms, _) = self.layer_uniforms.as_ref().expect("ensured");
-        queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u));
-        {
+        if let Some(shape) = &shape {
+            // Submitted now, so it is ready before this chain's passes.
+            if !self.draw_shape_into(
+                device,
+                queue,
+                &shape.items,
+                texel_from_layer * shape.quad_from_local,
+                space,
+                &entry.views[0],
+                texels,
+            ) {
+                entry.chain = None;
+                entry.complete = false;
+                self.chains.insert(key, entry);
+                return None;
+            }
+        } else {
+            self.ensure_layer_uniforms(device, self.uniform_stride);
+            let (buffer, uniforms, _) = self.layer_uniforms.as_ref().expect("ensured");
+            queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u));
             let image_group = self.source_group(&bind);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("voxy-chain-source"),
@@ -432,6 +459,10 @@ impl Compositor {
                     self.render_nested(device, queue, assets, video, plan, depth + 1, report)?;
                 (SourceBind::Nested(key), size, [*opacity, 0.0, 0.0, 0.0], 1)
             }
+            DrawSource::Shape { shape, opacity } => {
+                let key = self.render_shape(device, queue, shape)?;
+                (SourceBind::Shape(key), size, [*opacity, 0.0, 0.0, 0.0], 1)
+            }
             // The planner never nests chains, and adjustment layers are
             // rendered by `render_adjustment`.
             DrawSource::Chain { .. } | DrawSource::Adjustment { .. } => return None,
@@ -449,6 +480,10 @@ impl Compositor {
             SourceBind::Video(slot) => &self.video[*slot].bind_group,
             SourceBind::Nested(k) => self
                 .nested
+                .get(k)
+                .map_or(&self.blank_image, |e| &e.bind_group),
+            SourceBind::Shape(k) => self
+                .shapes
                 .get(k)
                 .map_or(&self.blank_image, |e| &e.bind_group),
         }
@@ -1064,7 +1099,10 @@ impl Compositor {
         match &chain.source {
             DrawSource::Image { asset, .. } | DrawSource::Video { asset, .. } => ids.push(*asset),
             DrawSource::Comp { plan, .. } => ids = plan.assets(),
-            DrawSource::Solid(_) | DrawSource::Chain { .. } | DrawSource::Adjustment { .. } => {}
+            DrawSource::Solid(_)
+            | DrawSource::Chain { .. }
+            | DrawSource::Adjustment { .. }
+            | DrawSource::Shape { .. } => {}
         }
         ids.extend(
             chain
