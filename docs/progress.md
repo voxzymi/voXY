@@ -1239,7 +1239,7 @@ PR (not merged).
   the other jobs are green. Needs its own fix (pin the FFmpeg version or the
   bindgen/ffmpeg-sys-next version on macOS); not started.
 
-## A1b: macOS arm64 CI, FFmpeg 9.1 bindings (queue item, done pending CI)
+## A1b: macOS arm64 CI, FFmpeg 9.1 bindings (queue item, done: arm64 green)
 
 - Cause: `brew install ffmpeg` gives 9.1 on the arm64 runner and 9.0.1 on
   macOS x64 (`macos-15-intel`), so only arm64 broke. FFmpeg 9.1's
@@ -1265,3 +1265,20 @@ PR (not merged).
 - `cargo check` warns `unused dependency voxy-core` in
   `crates/voxy-am-compat/Cargo.toml` (cargo's `unused_dependencies` lint).
   Not a CI failure today; not touched.
+
+### A1b CI result (PR #15, run 48766652817 on 7e63452)
+
+- macOS arm64 build + clippy + test: green (build script, clippy, tests).
+  Windows x64: green. cargo-deny, rustfmt, OpenFX headers, all determinism
+  jobs: green. (cargo-deny first failed on the earlier push because
+  `docs/third-party-licenses.md` was stale; regenerated.)
+- Linux x64: one failure in `voxy-ofx-sandbox` test
+  `a_bundle_describes_and_renders_out_of_process`: `listen` returned
+  `AddrInUse`. Not FFmpeg related and not the known macOS audio flake.
+  `rand_id()` in `crates/voxy-ofx-sandbox/tests/sandbox.rs` is nanosecond
+  time XOR pid, so the two tests in that binary can pick the same channel
+  name if they start in the same clock tick; an atomic counter would fix it.
+  Not fixed here (outside A1b); Linux passed on the A1 run.
+- macOS x64 build job hung in `brew install ffmpeg` for 35+ minutes (it got a
+  runner, so no re-run per the rules); the same step took about 1.5 min on
+  the earlier runs. Looks like a runner or Homebrew download stall.
