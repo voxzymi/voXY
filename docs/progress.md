@@ -1210,3 +1210,23 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## B2: plugin discovery messages (in progress, PR open)
+
+- [x] "plugin host is missing" now names the file voXY looked for (next to
+  its own executable) and the verified command `cargo build -p
+  voxy-ofx-sandbox` (`--release` for a release build). Test:
+  `missing_host_message` in `crates/voxy-ui/src/ofx.rs`.
+- [x] "no binary for this platform" now shows the paths expected and what the
+  bundle's `Contents` holds (`discovery::missing_binary_reason`, tests in
+  `crates/voxy-ofx-host/tests/discovery.rs`). The check itself is unchanged.
+- [x] Topaz Video AI explanation written in `docs/ofx-host.md` ("Discovery
+  messages (B2)"). **Unverified**: needs the owner's `ls`/`dir` output of the
+  bundle; no workaround applied.
+- Clippy was run with `-A clippy::map_unwrap_or` (pre-existing, fixed by PR
+  #12) and `-A clippy::needless_range_loop`.
+
+### Found along the way (B2)
+
+- `crates/voxy-ui/src/tabs_ui.rs:116` fails `clippy::needless_range_loop`
+  (`for i in start..end` indexing `tab.path`) on Rust 1.100; not touched.

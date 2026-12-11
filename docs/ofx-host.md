@@ -80,6 +80,66 @@ Checked against OpenFX 1.5.1, "Packaging OFX Plug-ins".
 - Discovery never loads a binary. Loading and Describe happen only in the
   sandbox (design §6.3).
 
+## Discovery messages (B2)
+
+**The plugin host is missing.** voXY runs plugins in a separate program,
+`voxy-ofx-sandbox` (`voxy-ofx-sandbox.exe` on Windows), and looks for it in
+exactly one place: the folder that holds the running voXY program. The
+message now says that path and the command that makes the file, for
+example: "the plugin host (voxy-ofx-sandbox) is missing, so plugins are
+off: looked for it at /path/to/target/debug/voxy-ofx-sandbox. From a source
+checkout, build it with `cargo build -p voxy-ofx-sandbox` (with
+`--release` in a release build of voXY), then restart voXY; with an
+installed copy of voXY, reinstall it so the host file sits beside the voXY
+program". Why it happens from a checkout: `cargo run -p voxy-app` builds
+only the editor, and the host is a separate crate that nothing in the
+editor depends on. The build command was run and puts the file in
+`target/debug`, next to the editor's `voxy` program.
+
+**"no binary for this platform".** Discovery (`discovery::scan`) accepts a
+folder as a plugin only if its name ends in `.ofx.bundle`, and then looks
+for exactly one file name, `Contents/<arch folder>/<NAME>.ofx`, where
+`<NAME>` is the bundle's folder name without `.bundle` (spaces included),
+and `<arch folder>` is:
+
+| Platform | Folders tried, in order |
+|---|---|
+| Windows x64 | `Win64` |
+| Windows arm64 | `Win-arm64` |
+| macOS Intel | `MacOS`, then `MacOS-x86-64` |
+| macOS Apple silicon | `MacOS` |
+| Linux x64 | `Linux-x86-64` |
+| Linux arm64 | `Linux-aarch64` |
+
+Nothing else is accepted: not another folder name (`Windows-x86-64`,
+`Win32`, `Linux-x86`, `darwin`...), not a different file name inside the
+folder (the binary must be called exactly like the bundle), not a binary
+placed straight under `Contents`, and not a bundle that is a single file or
+whose `Contents` folder is missing. Whether the file is a valid library is
+not checked here (that happens in the sandbox).
+
+So `Topaz Video AI.ofx.bundle` is reported when none of the expected paths
+exists as a file. From the code and the OpenFX packaging rules alone, the
+likely causes are, in this order: (1) the binary is in a folder with
+another name than the table gives (for the platform voXY runs on); (2) the
+binary is named differently from the bundle (for example without the
+spaces); (3) the bundle holds a binary for another platform or CPU only
+(for example an Intel-only or Windows-only copy). I cannot see the
+owner's install, so this is **not verified**. voXY does not work around it:
+the check is unchanged. The start-up problem line now shows the paths it
+expected and what `Contents` holds instead, for example "no binary for this
+platform: expected .../Contents/Win64/Topaz Video AI.ofx; found in
+Contents: Info.plist; Windows-x64/ [Topaz Video AI.ofx]".
+
+To find out which case it is, run one of these on the bundle and paste the
+output:
+
+- Windows (PowerShell): `Get-ChildItem -Recurse "C:\Program Files\Common Files\OFX\Plugins\Topaz Video AI.ofx.bundle" | Select-Object FullName`
+- macOS or Linux: `ls -R "/Library/OFX/Plugins/Topaz Video AI.ofx.bundle"` (Linux: under `/usr/OFX/Plugins`)
+
+If the bundle is somewhere else, use its real path; the voXY log line
+for the bundle also prints the path it searched.
+
 ## Host properties (O-A, `voxy_ofx_host::host`)
 
 - API version 1.5, name `org.voxy.voXY`, label `voXY`, version from the

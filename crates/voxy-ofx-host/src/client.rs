@@ -124,13 +124,20 @@ fn describe_status(s: ExitStatus) -> String {
     }
 }
 
-/// Where the editor finds the sandbox: next to its own executable.
-pub fn default_sandbox_exe() -> Option<PathBuf> {
+/// Where the editor looks for the sandbox: next to its own executable.
+/// The file may not exist; see [`default_sandbox_exe`].
+pub fn expected_sandbox_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let p = exe
-        .parent()?
-        .join(format!("voxy-ofx-sandbox{}", std::env::consts::EXE_SUFFIX));
-    p.is_file().then_some(p)
+    Some(
+        exe.parent()?
+            .join(format!("voxy-ofx-sandbox{}", std::env::consts::EXE_SUFFIX)),
+    )
+}
+
+/// Where the editor finds the sandbox: next to its own executable, if it
+/// is there.
+pub fn default_sandbox_exe() -> Option<PathBuf> {
+    expected_sandbox_path().filter(|p| p.is_file())
 }
 
 /// One running sandbox.

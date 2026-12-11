@@ -3,12 +3,12 @@
 //! runtime and the effect definitions to register. The editor never loads
 //! a plugin itself: everything runs in `voxy-ofx-sandbox`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use voxy_core::registry::EffectDef;
-use voxy_ofx_host::client::{Timeouts, default_sandbox_exe};
-use voxy_ofx_host::discovery::{Arch, Os, roots, scan};
+use voxy_ofx_host::client::{Timeouts, default_sandbox_exe, expected_sandbox_path};
+use voxy_ofx_host::discovery::{Arch, Os, missing_binary_reason, roots, scan};
 use voxy_ofx_host::runtime::OfxRuntime;
 
 /// What start-up found.
@@ -19,6 +19,28 @@ pub struct OfxStartup {
     pub definitions: Vec<EffectDef>,
     /// `(bundle or plugin, reason)`, for the log and the Effects panel.
     pub problems: Vec<(String, String)>,
+}
+
+/// Why plugins are off when the plugin host program is not there. Names
+/// the one place voXY looks (next to its own executable) and how to get
+/// the program: build it, because `cargo run -p voxy-app` alone does not.
+pub fn missing_host_message(searched: Option<&Path>) -> String {
+    let profile = if cfg!(debug_assertions) {
+        ""
+    } else {
+        " --release"
+    };
+    let name = format!("voxy-ofx-sandbox{}", std::env::consts::EXE_SUFFIX);
+    let place = match searched {
+        Some(p) => format!("looked for it at {}", p.display()),
+        None => format!("looked for {name} next to voXY, but voXY could not find its own location"),
+    };
+    format!(
+        "the plugin host ({name}) is missing, so plugins are off: {place}. \
+         From a source checkout, build it with `cargo build{profile} -p voxy-ofx-sandbox`, \
+         then restart voXY; with an installed copy of voXY, reinstall it so the host \
+         file sits beside the voXY program"
+    )
 }
 
 /// Searches the standard folders plus `extra`, and describes what it finds.
@@ -32,10 +54,8 @@ pub fn start(extra: &[PathBuf], blocked: Vec<(String, String)>) -> OfxStartup {
         if b.binary.is_some() {
             bundles.push(b.bundle);
         } else {
-            out.problems.push((
-                b.bundle.display().to_string(),
-                "no binary for this platform".into(),
-            ));
+            let why = missing_binary_reason(&b.bundle, os, Arch::current());
+            out.problems.push((b.bundle.display().to_string(), why));
         }
     }
     if bundles.is_empty() {
@@ -44,7 +64,7 @@ pub fn start(extra: &[PathBuf], blocked: Vec<(String, String)>) -> OfxStartup {
     let Some(exe) = default_sandbox_exe() else {
         out.problems.push((
             "voxy-ofx-sandbox".into(),
-            "the plugin host is missing next to voXY, so plugins are off".into(),
+            missing_host_message(expected_sandbox_path().as_deref()),
         ));
         return out;
     };
@@ -106,6 +126,21 @@ mod tests {
             "{:?}",
             s.problems
         );
+    }
+
+    #[test]
+    fn the_missing_host_message_names_the_path_and_the_build_command() {
+        let p = std::path::Path::new("/opt/voxy/voxy-ofx-sandbox");
+        let m = missing_host_message(Some(p));
+        assert!(
+            m.contains("looked for it at /opt/voxy/voxy-ofx-sandbox"),
+            "{m}"
+        );
+        assert!(m.contains("cargo build"), "{m}");
+        assert!(m.contains("-p voxy-ofx-sandbox"), "{m}");
+        assert!(m.contains("plugins are off"), "{m}");
+        let none = missing_host_message(None);
+        assert!(none.contains("could not find its own location"), "{none}");
     }
 
     #[test]

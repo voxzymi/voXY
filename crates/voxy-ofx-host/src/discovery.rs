@@ -170,6 +170,51 @@ pub struct FoundBundle {
     pub binary: Option<PathBuf>,
 }
 
+/// Why `bundle` has no binary for this platform, for the user: the paths
+/// that were tried and what the bundle's `Contents` folder holds instead
+/// (at most a few entries, so a large bundle stays readable).
+pub fn missing_binary_reason(bundle: &Path, os: Os, arch: Arch) -> String {
+    const SHOWN: usize = 8;
+    let expected = bundle_binaries(bundle, os, arch);
+    let tried = if expected.is_empty() {
+        "the folder name is not NAME.ofx.bundle".to_owned()
+    } else {
+        let list: Vec<String> = expected.iter().map(|p| p.display().to_string()).collect();
+        format!("expected {}", list.join(" or "))
+    };
+    let mut found: Vec<String> = Vec::new();
+    if let Ok(dirs) = std::fs::read_dir(bundle.join("Contents")) {
+        for dir in dirs.filter_map(Result::ok) {
+            let name = dir.file_name().to_string_lossy().into_owned();
+            if dir.path().is_dir() {
+                let files: Vec<String> = std::fs::read_dir(dir.path())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Result::ok)
+                    .map(|f| f.file_name().to_string_lossy().into_owned())
+                    .collect();
+                found.push(format!("{name}/ [{}]", files.join(", ")));
+            } else {
+                found.push(name);
+            }
+        }
+    }
+    found.sort();
+    let found = if found.is_empty() {
+        "Contents is empty or missing".to_owned()
+    } else {
+        let more = found.len().saturating_sub(SHOWN);
+        found.truncate(SHOWN);
+        let tail = if more > 0 {
+            format!("; and {more} more")
+        } else {
+            String::new()
+        };
+        format!("found in Contents: {}{tail}", found.join("; "))
+    };
+    format!("no binary for this platform: {tried}; {found}")
+}
+
 /// How deep [`scan`] goes below each root.
 const MAX_DEPTH: usize = 16;
 
