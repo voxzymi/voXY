@@ -5,12 +5,14 @@ mod effects;
 mod pool;
 mod precomp;
 mod settings;
+mod shape;
 
 pub use dropping::*;
 pub use effects::*;
 pub use pool::*;
 pub use precomp::*;
 pub use settings::*;
+pub use shape::*;
 
 use std::borrow::Cow;
 use std::fmt::Debug;
@@ -60,6 +62,7 @@ pub struct CommandReport {
     pub created_layers: Vec<LayerId>,
     pub created_folders: Vec<crate::FolderId>,
     pub created_effects: Vec<crate::EffectId>,
+    pub created_shape_items: Vec<crate::ShapeItemId>,
     /// Things the user should know: data that could not be preserved
     /// exactly, mismatches, counts of adjusted keyframes.
     pub warnings: Vec<String>,
