@@ -80,6 +80,11 @@ pub(crate) fn renumber_layer(doc: &mut Document, layer: &Layer) -> Layer {
     for p in copy.properties_mut() {
         p.id = doc.alloc_id();
     }
+    if let LayerKind::Shape { items } = &mut copy.kind {
+        for item in items {
+            item.id = doc.alloc_id();
+        }
+    }
     for fx in &mut effects {
         fx.renumber(&mut || doc.alloc_id());
     }

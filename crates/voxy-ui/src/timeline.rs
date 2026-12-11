@@ -468,6 +468,7 @@ fn bar_color(layer: &Layer, time: Time) -> Color32 {
         LayerKind::Precomp { .. } => Color32::from_rgb(170, 120, 60),
         LayerKind::Placeholder { .. } => Color32::from_rgb(110, 110, 110),
         LayerKind::Adjustment => Color32::from_rgb(150, 150, 175),
+        LayerKind::Shape { .. } => Color32::from_rgb(90, 160, 110),
     }
 }
 

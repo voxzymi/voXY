@@ -415,6 +415,9 @@ impl Builder<'_> {
                 Nested::OutsideChild | Nested::Missing => return None,
             },
             EvaluatedContent::Adjustment => return None,
+            // Shape layers are evaluated but not rendered until F3
+            // (vello coverage, design-shapes §6): they draw nothing.
+            EvaluatedContent::Shape { .. } => return None,
         })
     }
 

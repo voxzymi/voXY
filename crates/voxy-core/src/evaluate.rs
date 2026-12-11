@@ -14,9 +14,11 @@ use crate::color::{LinearRgba, WorkingSpace};
 use crate::comp::Composition;
 use crate::document::Document;
 use crate::effect::{EffectMatte, EffectTypeId};
-use crate::id::{AssetId, CompId, EffectId, LayerId};
+use crate::id::{AssetId, CompId, EffectId, LayerId, ShapeItemId};
 use crate::layer::{BlendMode, Layer, LayerKind, Transform};
+use crate::path::PathValue;
 use crate::property::Property;
+use crate::shape_layer::{FillRule, LineCap, LineJoin, ShapeItem};
 use crate::time::{FrameRate, Time};
 use crate::value::Value;
 
@@ -165,6 +167,44 @@ pub enum EvaluatedContent {
     /// An adjustment layer: it draws nothing itself, and its effects apply
     /// to the layers below it (rendered from Milestone E-D).
     Adjustment,
+    /// A shape layer's visible items in list order (index 0 on top, so the
+    /// renderer paints from the last item to the first). Drawn from F3;
+    /// until then the renderer draws nothing for it.
+    Shape { items: Vec<EvaluatedShapeItem> },
+}
+
+/// A shape item with every property resolved at one time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvaluatedShapeItem {
+    pub id: ShapeItemId,
+    /// The outline in item space (primitives converted to bezier).
+    pub path: Arc<PathValue>,
+    /// Maps item space to layer-local pixels.
+    pub transform: DAffine2,
+    /// The item's opacity, `0..=1`; multiplies each paint separately.
+    pub opacity: f64,
+    pub fill: Option<EvaluatedFill>,
+    pub stroke: Option<EvaluatedStroke>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvaluatedFill {
+    pub rule: FillRule,
+    pub color: LinearRgba,
+    pub opacity: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvaluatedStroke {
+    pub cap: LineCap,
+    pub join: LineJoin,
+    pub width: f64,
+    pub color: LinearRgba,
+    pub opacity: f64,
+    pub miter_limit: f64,
+    /// Dash lengths (dash, gap, ...) and offset; `None` when the item has
+    /// no dashes or every length is zero (a solid line).
+    pub dash: Option<(Vec<f64>, f64)>,
 }
 
 /// The deepest chain of nested compositions that is evaluated: the root and
@@ -359,11 +399,49 @@ fn content(doc: &Document, layer: &Layer, time: Time, scope: &mut Scope) -> Eval
             }
         }
         LayerKind::Adjustment => EvaluatedContent::Adjustment,
+        LayerKind::Shape { items } => EvaluatedContent::Shape {
+            items: items
+                .iter()
+                .filter(|i| i.visible)
+                .map(|i| shape_item(i, time))
+                .collect(),
+        },
         LayerKind::Placeholder { was } => EvaluatedContent::Placeholder {
             size: was
                 .pixel_size
                 .map(|[w, h]| DVec2::new(f64::from(w), f64::from(h))),
         },
+    }
+}
+
+/// Resolves one shape item at `time`.
+pub fn shape_item(item: &ShapeItem, time: Time) -> EvaluatedShapeItem {
+    let color = |p: &Property, fallback| p.value_at(time).as_color().unwrap_or(fallback);
+    EvaluatedShapeItem {
+        id: item.id,
+        path: Arc::new(item.path_at(time)),
+        transform: local_matrix(&item.transform, time),
+        opacity: scalar(&item.transform.opacity, time, 1.0),
+        fill: item.fill.as_ref().map(|f| EvaluatedFill {
+            rule: f.rule,
+            color: color(&f.color, LinearRgba::WHITE),
+            opacity: scalar(&f.opacity, time, 1.0),
+        }),
+        stroke: item.stroke.as_ref().map(|s| EvaluatedStroke {
+            cap: s.cap,
+            join: s.join,
+            width: scalar(&s.width, time, 0.0),
+            color: color(&s.color, LinearRgba::BLACK),
+            opacity: scalar(&s.opacity, time, 1.0),
+            miter_limit: scalar(&s.miter_limit, time, 4.0),
+            dash: s.dash.as_ref().and_then(|d| {
+                let lengths: Vec<f64> = d.lengths.iter().map(|l| scalar(l, time, 0.0)).collect();
+                lengths
+                    .iter()
+                    .any(|&l| l > 0.0)
+                    .then(|| (lengths, scalar(&d.offset, time, 0.0)))
+            }),
+        }),
     }
 }
 

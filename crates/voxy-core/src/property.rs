@@ -498,12 +498,23 @@ fn check_kind(desc: &PropertyDesc, value: &Value) -> Result<(), PropertyError> {
     Ok(())
 }
 
+/// Whether `value` is already inside `desc`'s hard range (the check a
+/// loaded value must pass where loading does not re-clamp).
+pub(crate) fn in_range(desc: &PropertyDesc, value: &Value) -> bool {
+    clamp(desc, value.clone()) == *value
+}
+
 fn clamp(desc: &PropertyDesc, value: Value) -> Value {
     match (value, desc.range) {
         (Value::Scalar(v), Some((lo, hi))) => Value::Scalar(v.clamp(lo, hi)),
         (Value::Int(v), Some((lo, hi))) => Value::Int(v.clamp(lo as i64, hi as i64)),
         // An enum's range is its valid indices (effect parameters).
         (Value::Enum(v), Some((lo, hi))) => Value::Enum(v.clamp(lo as u32, hi as u32)),
+        // Shape vectors (sizes, positions) clamp per component. Other
+        // vector ranges are not enforced yet (see docs/progress.md).
+        (Value::Vec2(v), Some((lo, hi))) if desc.key.starts_with("shape.") => {
+            Value::Vec2(v.clamp(DVec2::splat(lo), DVec2::splat(hi)))
+        }
         (v, _) => v,
     }
 }
@@ -579,7 +590,49 @@ pub mod keys {
     pub const SOLID_SIZE: &str = "solid.size";
     pub const COMP_BACKGROUND: &str = "comp.background";
     pub const TIME_REMAP: &str = "precomp.time_remap";
+
+    // Shape layer items (format: the shape feature version).
+    pub const SHAPE_ANCHOR: &str = "shape.transform.anchor";
+    pub const SHAPE_POSITION: &str = "shape.transform.position";
+    pub const SHAPE_SCALE: &str = "shape.transform.scale";
+    pub const SHAPE_ROTATION: &str = "shape.transform.rotation";
+    pub const SHAPE_OPACITY: &str = "shape.transform.opacity";
+    pub const RECT_POSITION: &str = "shape.rect.position";
+    pub const RECT_SIZE: &str = "shape.rect.size";
+    pub const RECT_ROUNDNESS: &str = "shape.rect.roundness";
+    pub const ELLIPSE_POSITION: &str = "shape.ellipse.position";
+    pub const ELLIPSE_SIZE: &str = "shape.ellipse.size";
+    pub const STAR_POSITION: &str = "shape.star.position";
+    pub const STAR_POINTS: &str = "shape.star.points";
+    pub const STAR_ROTATION: &str = "shape.star.rotation";
+    pub const STAR_OUTER_RADIUS: &str = "shape.star.outer_radius";
+    pub const STAR_INNER_RADIUS: &str = "shape.star.inner_radius";
+    pub const STAR_OUTER_ROUNDNESS: &str = "shape.star.outer_roundness";
+    pub const STAR_INNER_ROUNDNESS: &str = "shape.star.inner_roundness";
+    pub const PATH: &str = "shape.path";
+    pub const FILL_COLOR: &str = "shape.fill.color";
+    pub const FILL_OPACITY: &str = "shape.fill.opacity";
+    pub const STROKE_COLOR: &str = "shape.stroke.color";
+    pub const STROKE_OPACITY: &str = "shape.stroke.opacity";
+    pub const STROKE_WIDTH: &str = "shape.stroke.width";
+    pub const STROKE_MITER_LIMIT: &str = "shape.stroke.miter_limit";
+    pub const DASH_LENGTH: &str = "shape.stroke.dash.length";
+    pub const DASH_OFFSET: &str = "shape.stroke.dash.offset";
+
+    /// Shape-item keys whose vector values move along motion paths.
+    pub(crate) const SHAPE_SPATIAL: [&str; 5] = [
+        SHAPE_ANCHOR,
+        SHAPE_POSITION,
+        RECT_POSITION,
+        ELLIPSE_POSITION,
+        STAR_POSITION,
+    ];
 }
+
+/// Largest absolute shape coordinate (positions, anchors), as for paths.
+const SHAPE_COORD: (f64, f64) = (-1.0e6, 1.0e6);
+/// Range of shape sizes, radii and dash lengths.
+const SHAPE_EXTENT: (f64, f64) = (0.0, 1.0e5);
 
 /// Looks up a built-in property descriptor.
 pub fn builtin_desc(key: &str) -> Option<Arc<PropertyDesc>> {
@@ -604,11 +657,225 @@ static BUILTINS: LazyLock<HashMap<&'static str, Arc<PropertyDesc>>> = LazyLock::
                 soft_range,
                 unit,
                 animatable: true,
-                spatial: key == keys::ANCHOR || key == keys::POSITION,
+                spatial: key == keys::ANCHOR
+                    || key == keys::POSITION
+                    || keys::SHAPE_SPATIAL.contains(&key),
             }),
         )
     };
+    let path = || {
+        Value::Path(Arc::new(
+            crate::path::PathValue::new(false, vec![crate::path::PathNode::corner(DVec2::ZERO)])
+                .expect("one finite node"),
+        ))
+    };
+    let size = |v: f64| Value::Vec2(DVec2::new(v, v));
+    let px = Unit::Pixels;
+    let coord = Some(SHAPE_COORD);
+    let extent = Some(SHAPE_EXTENT);
+    let unit = Some((0.0, 1.0));
     HashMap::from([
+        d(
+            keys::SHAPE_ANCHOR,
+            "Anchor Point",
+            Value::Vec2(DVec2::ZERO),
+            coord,
+            None,
+            px,
+        ),
+        d(
+            keys::SHAPE_POSITION,
+            "Position",
+            Value::Vec2(DVec2::ZERO),
+            coord,
+            None,
+            px,
+        ),
+        d(
+            keys::SHAPE_SCALE,
+            "Scale",
+            Value::Vec2(DVec2::ONE),
+            None,
+            Some((0.0, 4.0)),
+            Unit::Factor,
+        ),
+        d(
+            keys::SHAPE_ROTATION,
+            "Rotation",
+            Value::Scalar(0.0),
+            None,
+            None,
+            Unit::Degrees,
+        ),
+        d(
+            keys::SHAPE_OPACITY,
+            "Opacity",
+            Value::Scalar(1.0),
+            unit,
+            None,
+            Unit::Normalized,
+        ),
+        d(
+            keys::RECT_POSITION,
+            "Position",
+            Value::Vec2(DVec2::ZERO),
+            coord,
+            None,
+            px,
+        ),
+        d(
+            keys::RECT_SIZE,
+            "Size",
+            size(100.0),
+            extent,
+            Some((0.0, 4096.0)),
+            px,
+        ),
+        d(
+            keys::RECT_ROUNDNESS,
+            "Roundness",
+            Value::Scalar(0.0),
+            extent,
+            Some((0.0, 200.0)),
+            px,
+        ),
+        d(
+            keys::ELLIPSE_POSITION,
+            "Position",
+            Value::Vec2(DVec2::ZERO),
+            coord,
+            None,
+            px,
+        ),
+        d(
+            keys::ELLIPSE_SIZE,
+            "Size",
+            size(100.0),
+            extent,
+            Some((0.0, 4096.0)),
+            px,
+        ),
+        d(
+            keys::STAR_POSITION,
+            "Position",
+            Value::Vec2(DVec2::ZERO),
+            coord,
+            None,
+            px,
+        ),
+        d(
+            keys::STAR_POINTS,
+            "Points",
+            Value::Scalar(5.0),
+            Some((3.0, 100.0)),
+            Some((3.0, 20.0)),
+            Unit::None,
+        ),
+        d(
+            keys::STAR_ROTATION,
+            "Rotation",
+            Value::Scalar(0.0),
+            None,
+            None,
+            Unit::Degrees,
+        ),
+        d(
+            keys::STAR_OUTER_RADIUS,
+            "Outer Radius",
+            Value::Scalar(50.0),
+            extent,
+            Some((0.0, 2048.0)),
+            px,
+        ),
+        d(
+            keys::STAR_INNER_RADIUS,
+            "Inner Radius",
+            Value::Scalar(25.0),
+            extent,
+            Some((0.0, 2048.0)),
+            px,
+        ),
+        d(
+            keys::STAR_OUTER_ROUNDNESS,
+            "Outer Roundness",
+            Value::Scalar(0.0),
+            Some((0.0, 100.0)),
+            unit,
+            Unit::Normalized,
+        ),
+        d(
+            keys::STAR_INNER_ROUNDNESS,
+            "Inner Roundness",
+            Value::Scalar(0.0),
+            Some((0.0, 100.0)),
+            unit,
+            Unit::Normalized,
+        ),
+        d(keys::PATH, "Path", path(), None, None, px),
+        d(
+            keys::FILL_COLOR,
+            "Color",
+            Value::Color(LinearRgba::WHITE),
+            None,
+            None,
+            Unit::None,
+        ),
+        d(
+            keys::FILL_OPACITY,
+            "Opacity",
+            Value::Scalar(1.0),
+            unit,
+            None,
+            Unit::Normalized,
+        ),
+        d(
+            keys::STROKE_COLOR,
+            "Color",
+            Value::Color(LinearRgba::BLACK),
+            None,
+            None,
+            Unit::None,
+        ),
+        d(
+            keys::STROKE_OPACITY,
+            "Opacity",
+            Value::Scalar(1.0),
+            unit,
+            None,
+            Unit::Normalized,
+        ),
+        d(
+            keys::STROKE_WIDTH,
+            "Stroke Width",
+            Value::Scalar(4.0),
+            Some((0.0, 10_000.0)),
+            Some((0.0, 100.0)),
+            px,
+        ),
+        d(
+            keys::STROKE_MITER_LIMIT,
+            "Miter Limit",
+            Value::Scalar(4.0),
+            Some((1.0, 100.0)),
+            Some((1.0, 20.0)),
+            Unit::None,
+        ),
+        d(
+            keys::DASH_LENGTH,
+            "Dash",
+            Value::Scalar(10.0),
+            extent,
+            Some((0.0, 200.0)),
+            px,
+        ),
+        d(
+            keys::DASH_OFFSET,
+            "Dash Offset",
+            Value::Scalar(0.0),
+            coord,
+            Some((-200.0, 200.0)),
+            px,
+        ),
         d(
             keys::ANCHOR,
             "Anchor Point",

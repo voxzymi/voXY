@@ -185,6 +185,8 @@ pub enum ValidationError {
         effect: EffectId,
         key: String,
     },
+    #[error("{layer}: {reason}")]
+    BadShape { layer: LayerId, reason: String },
     #[error("property {prop} has key `{found}` where `{expected}` is required")]
     WrongProperty {
         prop: PropId,
@@ -331,6 +333,8 @@ impl Document {
             LayerKind::Precomp { comp: child, .. } => comp_size(*child),
             LayerKind::Adjustment => comp_size(comp),
             LayerKind::Placeholder { was } => was.pixel_size.map(px),
+            // Shapes have no intrinsic size (their bounds come with F3).
+            LayerKind::Shape { .. } => None,
         }
     }
 
@@ -450,6 +454,9 @@ impl Document {
                     }
                     validate_effect(layer.id, fx)?;
                 }
+                for item in layer.shape_items() {
+                    claim(item.id.raw())?;
+                }
                 validate_layer_props(layer)?;
                 if layer.out_point < layer.in_point {
                     return Err(ValidationError::InvertedLayer(layer.id));
@@ -561,7 +568,86 @@ fn validate_layer_props(layer: &Layer) -> Result<(), ValidationError> {
             time_remap: Some(remap),
             ..
         } => expect_key(remap, keys::TIME_REMAP)?,
+        LayerKind::Shape { items } => validate_shape_items(layer.id, items)?,
         _ => {}
+    }
+    Ok(())
+}
+
+/// Shape layer limits and keys (design-shapes §7). Values are checked, not
+/// re-clamped: an out-of-range value makes the document invalid.
+fn validate_shape_items(
+    layer: LayerId,
+    items: &[crate::shape_layer::ShapeItem],
+) -> Result<(), ValidationError> {
+    use crate::shape_layer::{MAX_DASHES, MAX_ITEMS, MAX_LAYER_NODES};
+    let bad = |reason: String| ValidationError::BadShape { layer, reason };
+    if items.len() > MAX_ITEMS {
+        return Err(bad(format!(
+            "{} shape items, more than {MAX_ITEMS}",
+            items.len()
+        )));
+    }
+    let mut nodes = 0usize;
+    for item in items {
+        let g = item.geometry.properties();
+        for (p, key) in g.iter().zip(item.geometry.expected_keys()) {
+            expect_key(p, key)?;
+        }
+        let t = &item.transform;
+        expect_key(&t.anchor, keys::SHAPE_ANCHOR)?;
+        expect_key(&t.position, keys::SHAPE_POSITION)?;
+        expect_key(&t.scale, keys::SHAPE_SCALE)?;
+        expect_key(&t.rotation, keys::SHAPE_ROTATION)?;
+        expect_key(&t.opacity, keys::SHAPE_OPACITY)?;
+        if let Some(f) = &item.fill {
+            expect_key(&f.color, keys::FILL_COLOR)?;
+            expect_key(&f.opacity, keys::FILL_OPACITY)?;
+        }
+        if let Some(s) = &item.stroke {
+            expect_key(&s.width, keys::STROKE_WIDTH)?;
+            expect_key(&s.color, keys::STROKE_COLOR)?;
+            expect_key(&s.opacity, keys::STROKE_OPACITY)?;
+            expect_key(&s.miter_limit, keys::STROKE_MITER_LIMIT)?;
+            if let Some(d) = &s.dash {
+                if !(1..=MAX_DASHES).contains(&d.lengths.len()) {
+                    return Err(bad(format!(
+                        "{} has {} dash lengths, not 1 to {MAX_DASHES}",
+                        item.id,
+                        d.lengths.len()
+                    )));
+                }
+                for l in &d.lengths {
+                    expect_key(l, keys::DASH_LENGTH)?;
+                }
+                expect_key(&d.offset, keys::DASH_OFFSET)?;
+            }
+        }
+        for p in item.properties() {
+            let values: Vec<&Value> = match p.animation() {
+                crate::property::Animation::Static(v) => vec![v],
+                crate::property::Animation::Keyframed(t) => {
+                    t.keys().iter().map(|k| &k.value).collect()
+                }
+            };
+            for v in values {
+                if !crate::property::in_range(&p.desc, v) {
+                    return Err(bad(format!(
+                        "{} `{}` has a value out of range",
+                        p.id,
+                        p.key()
+                    )));
+                }
+                if let Value::Path(path) = v {
+                    nodes += path.len();
+                }
+            }
+        }
+    }
+    if nodes > MAX_LAYER_NODES {
+        return Err(bad(format!(
+            "{nodes} path nodes, more than {MAX_LAYER_NODES}"
+        )));
     }
     Ok(())
 }
