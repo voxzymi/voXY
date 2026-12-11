@@ -32,6 +32,7 @@ pub mod keyframe;
 mod layer;
 pub mod lut;
 pub mod motion_path;
+pub mod path;
 pub mod persist;
 mod pool;
 pub mod property;
@@ -63,6 +64,7 @@ pub use layer::{
     BlendMode, ForeignData, Layer, LayerFlags, LayerKind, PlaceholderInfo, PlaceholderKind,
     SourceRef, Transform,
 };
+pub use path::{PathError, PathNode, PathValue};
 pub use pool::{ExpandedItems, Folder, PoolItem, Usage};
 pub use property::{Animation, Property, PropertyDesc, PropertyError, Unit};
 pub use shapes::{

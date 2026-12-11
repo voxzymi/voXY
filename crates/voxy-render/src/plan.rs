@@ -830,6 +830,18 @@ impl Fnv {
                 self.u32(11);
                 self.u64(a.map_or(u64::MAX, voxy_core::AssetId::raw));
             }
+            Value::Path(path) => {
+                self.u32(12);
+                self.u32(u32::from(path.closed()));
+                self.u64(path.len() as u64);
+                for n in path.nodes() {
+                    for v in [n.point, n.tan_in, n.tan_out] {
+                        self.f64(v.x);
+                        self.f64(v.y);
+                    }
+                    self.u32(u32::from(n.smooth));
+                }
+            }
         }
     }
 }

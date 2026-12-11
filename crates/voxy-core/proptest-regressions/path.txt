@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a538bb177713da228e62450be17404c079674b3b495a8ed3db01825e3a7cece5 # shrinks to a = PathValue { closed: false, nodes: [PathNode { point: DVec2(-428.0472833177772, 0.0), tan_in: DVec2(0.0, 0.0), tan_out: DVec2(0.0, 617.1989972870144), smooth: false }, PathNode { point: DVec2(-711.1274459223143, 0.0), tan_in: DVec2(500.8554743539321, 0.0), tan_out: DVec2(0.0, 0.0), smooth: false }] }, b = PathValue { closed: false, nodes: [PathNode { point: DVec2(0.0, 0.0), tan_in: DVec2(0.0, 0.0), tan_out: DVec2(0.0, 0.0), smooth: false }, PathNode { point: DVec2(0.0, 0.0), tan_in: DVec2(0.0, 0.0), tan_out: DVec2(0.0, 0.0), smooth: false }, PathNode { point: DVec2(0.0, 0.0), tan_in: DVec2(0.0, 0.0), tan_out: DVec2(0.0, 0.0), smooth: false }, PathNode { point: DVec2(0.0, 0.0), tan_in: DVec2(0.0, 0.0), tan_out: DVec2(0.0, 0.0), smooth: false }, PathNode { point: DVec2(0.0, 0.0), tan_in: DVec2(0.0, 0.0), tan_out: DVec2(0.0, 0.0), smooth: false }] }, p = 0.0

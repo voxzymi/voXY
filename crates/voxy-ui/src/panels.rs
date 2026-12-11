@@ -1157,6 +1157,11 @@ fn edit_value(
         }
         Value::Curve(c) => crate::curve_editor::show(ui, egui::Id::new(("curve", p.id)), c)
             .map(|c| Value::Curve(std::sync::Arc::new(c))),
+        // Paths are edited in the viewport (pen and node tools, F4).
+        Value::Path(path) => {
+            ui.weak(format!("{} nodes", path.len()));
+            None
+        }
         other => {
             ui.weak(format!("{other:?}"));
             None

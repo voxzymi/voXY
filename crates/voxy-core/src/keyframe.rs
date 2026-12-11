@@ -740,6 +740,8 @@ fn mix(a: f64, b: f64, p: f64) -> f64 {
 /// - Scalars, vectors: component-wise.
 /// - Colors: component-wise in linear light, straight alpha.
 /// - Integers: interpolated, then rounded half away from zero.
+/// - Paths: morphed ([`crate::path::PathValue::morph`]: the smaller path is
+///   subdivided to the larger's node count, then nodes mix by index).
 /// - Booleans, enums, strings, layer and asset references and curves: hold
 ///   the first value until the next key.
 pub fn interpolate(from: &Value, to: &Value, progress: f64) -> Value {
@@ -768,6 +770,9 @@ pub fn interpolate(from: &Value, to: &Value, progress: f64) -> Value {
             // `as` saturates out-of-range floats, which is the clamp we want.
             Value::Int(v as i64)
         }
+        (Value::Path(lhs), Value::Path(rhs)) => Value::Path(std::sync::Arc::new(
+            crate::path::PathValue::morph(lhs, rhs, t),
+        )),
         _ => from.clone(),
     }
 }

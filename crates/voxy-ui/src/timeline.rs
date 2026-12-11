@@ -695,6 +695,7 @@ pub(crate) fn value_text(v: &Value) -> String {
         Value::Asset(Some(id)) => id.to_string(),
         Value::Layer(None) | Value::Asset(None) => "none".to_owned(),
         Value::Curve(c) => format!("{} points", c.points().len()),
+        Value::Path(p) => format!("{} nodes", p.len()),
     }
 }
 
