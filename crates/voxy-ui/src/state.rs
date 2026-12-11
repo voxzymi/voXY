@@ -1238,6 +1238,21 @@ impl EditorState {
         self.ofx = startup.runtime;
     }
 
+    /// Remembers that an effect was just applied, for the Effects panel's
+    /// Recently used list. A preference, never an undo step.
+    pub fn note_effect_used(&mut self, type_id: &voxy_core::EffectTypeId) {
+        self.prefs.effects.note_used(type_id.as_str());
+        self.save_prefs();
+    }
+
+    /// Adds `type_id` to the favourite effects, or removes it. Returns
+    /// whether it is a favourite now. Saved at once; never an undo step.
+    pub fn toggle_effect_favorite(&mut self, type_id: &str) -> bool {
+        let now = self.prefs.effects.toggle_favorite(type_id);
+        self.save_prefs();
+        now
+    }
+
     /// Why an OpenFX effect type is blocked, if it is.
     pub fn ofx_blocked(&self, type_id: &voxy_core::EffectTypeId) -> Option<String> {
         self.ofx.as_ref()?.blocked(type_id).map(|b| b.reason)

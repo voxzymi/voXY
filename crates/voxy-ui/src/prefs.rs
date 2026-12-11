@@ -369,6 +369,62 @@ pub struct Interface {
     pub level: InterfaceLevel,
 }
 
+/// How many recently used effects the Effects & Presets panel remembers.
+pub const MAX_RECENT_EFFECTS: usize = 12;
+
+/// Effects the user favourited and applied lately (design §5 `[effects]`).
+/// Effect type IDs, kept as text: an effect from a plugin that is gone stays
+/// in the list, and shows greyed, until the user drops it. Preferences, not
+/// the project file, so favourites follow the user between projects.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EffectsPrefs {
+    /// In the order they were favourited.
+    #[serde(deserialize_with = "lenient_list")]
+    pub favorites: Vec<String>,
+    /// Newest first, at most [`MAX_RECENT_EFFECTS`], no repeats.
+    #[serde(deserialize_with = "lenient_list")]
+    pub recents: Vec<String>,
+}
+
+impl EffectsPrefs {
+    /// Drops repeats and blanks from both lists and caps `recents`, for a
+    /// file edited by hand or written by another build.
+    pub fn tidy(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        self.favorites
+            .retain(|id| !id.is_empty() && seen.insert(id.clone()));
+        seen.clear();
+        self.recents
+            .retain(|id| !id.is_empty() && seen.insert(id.clone()));
+        self.recents.truncate(MAX_RECENT_EFFECTS);
+    }
+
+    /// Records that `id` was just applied: it moves to the front of
+    /// `recents`, and the oldest falls off past the cap.
+    pub fn note_used(&mut self, id: &str) {
+        self.recents.retain(|r| r != id);
+        self.recents.insert(0, id.to_owned());
+        self.recents.truncate(MAX_RECENT_EFFECTS);
+    }
+
+    pub fn is_favorite(&self, id: &str) -> bool {
+        self.favorites.iter().any(|f| f == id)
+    }
+
+    /// Adds `id` to the favourites, or removes it if it is there. Returns
+    /// whether it is a favourite now.
+    pub fn toggle_favorite(&mut self, id: &str) -> bool {
+        if let Some(at) = self.favorites.iter().position(|f| f == id) {
+            self.favorites.remove(at);
+            false
+        } else {
+            self.favorites.push(id.to_owned());
+            true
+        }
+    }
+}
+
 /// A named dock layout (design §6). Workspaces are **global** preferences;
 /// per-project layout stays in `ui_state`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -455,6 +511,8 @@ pub struct Preferences {
     pub workspaces: Workspaces,
     /// Interface level (design §5).
     pub interface: Interface,
+    /// Favourite and recently used effects (design §5 `[effects]`).
+    pub effects: EffectsPrefs,
     pub user_presets: Vec<UserPreset>,
     /// Saved keyframe easings, shown in the graph editor's preset strip.
     #[serde(deserialize_with = "lenient_list")]
@@ -519,6 +577,7 @@ impl Default for Preferences {
             appearance: Appearance::default(),
             workspaces: Workspaces::default(),
             interface: Interface::default(),
+            effects: EffectsPrefs::default(),
             user_presets: Vec::new(),
             easing_presets: Vec::new(),
             comp_dialog: DialogMemory::default(),
@@ -576,6 +635,7 @@ impl Preferences {
         match toml::from_str::<Preferences>(text) {
             Ok(mut prefs) => {
                 prefs.migrate();
+                prefs.effects.tidy();
                 prefs.capture_unknown(text);
                 prefs
             }
@@ -887,6 +947,73 @@ mod tests {
             Preferences::default(),
             "wrong types too"
         );
+    }
+
+    #[test]
+    fn recents_put_the_newest_first_without_repeats_and_cap_at_the_limit() {
+        let mut e = EffectsPrefs::default();
+        for id in ["a", "b", "c"] {
+            e.note_used(id);
+        }
+        assert_eq!(e.recents, ["c", "b", "a"]);
+        e.note_used("a");
+        assert_eq!(e.recents, ["a", "c", "b"], "reuse moves it to the front");
+        for n in 0..(MAX_RECENT_EFFECTS + 5) {
+            e.note_used(&format!("fx{n}"));
+        }
+        assert_eq!(e.recents.len(), MAX_RECENT_EFFECTS);
+        assert_eq!(e.recents[0], format!("fx{}", MAX_RECENT_EFFECTS + 4));
+        assert!(!e.recents.iter().any(|r| r == "a"), "the oldest fell off");
+    }
+
+    #[test]
+    fn favorites_toggle_and_keep_their_order() {
+        let mut e = EffectsPrefs::default();
+        assert!(e.toggle_favorite("x"));
+        assert!(e.toggle_favorite("y"));
+        assert!(e.is_favorite("x"));
+        assert!(!e.toggle_favorite("x"), "a second toggle removes it");
+        assert!(!e.is_favorite("x"));
+        assert!(e.toggle_favorite("x"));
+        assert_eq!(e.favorites, ["y", "x"]);
+    }
+
+    #[test]
+    fn favorites_and_recents_survive_a_save_and_load_without_a_version_bump() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.toml");
+        let mut p = Preferences::default();
+        p.effects.toggle_favorite("voxy.blur.gaussian");
+        p.effects.note_used("voxy.color.tint");
+        p.effects.note_used("voxy.blur.box");
+        p.save_to(&path).unwrap();
+        let loaded = Preferences::load_from(&path);
+        assert_eq!(loaded.effects, p.effects);
+        assert_eq!(
+            loaded.meta.version, CURRENT_PREFS_VERSION,
+            "additive: no bump"
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("[effects]"), "{text}");
+    }
+
+    #[test]
+    fn an_older_file_without_effects_loads_with_empty_lists() {
+        let p = Preferences::parse("autosave_seconds = 30\n");
+        assert_eq!(p.effects, EffectsPrefs::default());
+    }
+
+    #[test]
+    fn hand_edited_effect_lists_are_tidied_and_a_bad_entry_costs_only_itself() {
+        let many: Vec<String> = (0..30).map(|n| format!("\"fx{n}\"")).collect();
+        let text = format!(
+            "[effects]\nfavorites = [\"a\", 7, \"a\", \"\", \"b\"]\nrecents = [{}]\n",
+            many.join(", ")
+        );
+        let p = Preferences::parse(&text);
+        assert_eq!(p.effects.favorites, ["a", "b"]);
+        assert_eq!(p.effects.recents.len(), MAX_RECENT_EFFECTS);
+        assert_eq!(p.effects.recents[0], "fx0");
     }
 
     #[test]
