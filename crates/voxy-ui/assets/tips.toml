@@ -140,6 +140,14 @@ id = "reveal-file"
 text = "{action:reveal.in_file_manager} shows the selected footage's file in your system's file manager."
 
 [[tip]]
+id = "viewport-zoom"
+text = "Scroll over the viewport to zoom. Hold Space and drag to pan, and {key:view.fit} fits the whole composition again."
+
+[[tip]]
+id = "viewport-guides"
+text = "{key:view.toggle_safe_areas} shows safe-area guides and {key:view.toggle_grid} shows a grid. Neither is saved or rendered."
+
+[[tip]]
 id = "comp-settings"
 text = "{action:composition.settings} changes the open composition's size, rate, duration and background."
 
