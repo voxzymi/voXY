@@ -36,6 +36,11 @@ pub trait Dialogs: Debug + Send {
     fn import_keymap(&self) -> Option<PathBuf> {
         None
     }
+    /// An output folder for File ▸ Export, starting in `start` if given.
+    fn pick_folder(&self, start: Option<&std::path::Path>) -> Option<PathBuf> {
+        let _ = start;
+        None
+    }
 }
 
 /// File extension of an exported voXY keymap.
@@ -105,6 +110,14 @@ impl Dialogs for NativeDialogs {
             .set_title("Import Keymap")
             .add_filter("voXY keymap", &[KEYMAP_EXTENSION])
             .pick_file()
+    }
+
+    fn pick_folder(&self, start: Option<&std::path::Path>) -> Option<PathBuf> {
+        let mut d = rfd::FileDialog::new().set_title("Export to Folder");
+        if let Some(dir) = start.filter(|p| p.is_dir()) {
+            d = d.set_directory(dir);
+        }
+        d.pick_folder()
     }
 }
 

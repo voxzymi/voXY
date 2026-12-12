@@ -1210,3 +1210,106 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+# G1: Export pipeline (orchestrated queue, `docs/ORCHESTRATION.md`)
+
+Order inside G1 (from the G0 audit): PNG sequence, then MP4, then GIF.
+
+## Status
+
+- [x] **Slice 1: export core, PNG sequence, Export dialog, determinism checks** (branch `claude/g1-export-png`).
+- [ ] Slice 2: MP4 (hardware encoders first, OpenH264 fallback). Plan below.
+- [ ] Slice 3: GIF. Plan below.
+- [ ] Hardware encoders (part of slice 2), export audio (needs G4).
+
+## Slice 1: what was built
+
+- **New crate `voxy-export`** (UI-free; depends on `voxy-core`, `voxy-render`,
+  `voxy-media`, `image`). `voxy-core` stays free of GPU, FFmpeg and UI code.
+  - `range`: work area, whole composition or a custom frame range, in
+    composition frames (`FrameRate::frame_to_time`, same mapping as the
+    timeline). Work areas between frame times start at the next whole frame.
+  - `size`: overrides as a percentage (up to 400%), a target width or a
+    target height (aspect kept). Only `RenderSettings::scale` changes; the
+    composition is never edited. Too-large outputs are refused against the
+    device's `max_texture_dimension_2d`.
+  - `naming`: `name_#####.png` patterns (one run of `#`, zero-padded, longer
+    numbers written in full, `.png` added once, forbidden characters refused).
+  - `png`: straight-alpha RGBA8 PNGs. Each frame goes to a hidden
+    `.<name>.voxy-partial` file and is renamed into place when complete, so a
+    cancel or a full disk never leaves a half-written frame. Overwrite
+    protection (all target names checked up front, and again before each
+    rename), output-folder checks (missing, not a folder, not writable via a
+    probe file), clear messages for disk full / read-only / permission denied.
+  - `job`: `run()` is the loop (render, write, progress, cancel between
+    frames), generic over `FrameRenderer` and `FrameSink`; MP4 and GIF add a
+    sink each. `ExportJob` runs it on a `voxy-export` thread with progress,
+    cancel, a per-frame repaint callback and OpenFX `begin_sequence` /
+    `end_sequence` (non-interactive). `GpuRenderer` calls
+    `voxy_render::render_frame` (the viewport's evaluate, plan, compositor
+    path) with its **own** `Compositor` on the viewport's device, so preview
+    state (zoom, preview resolution, solo, cached targets) cannot reach it.
+  - Video layers: `BlockingVideo` opens streams lazily (nested comps too) and
+    waits for exact frames (`VideoStream::frame_blocking`, 60 s timeout per
+    frame); a frame that cannot decode fails the export with the reason.
+- **Export dialog** (`voxy-ui/src/export_dialog.rs`): File ▸ Export… through
+  the action table (`file.export`, default **Ctrl/Cmd+M**, rebindable).
+  Composition picker, format selector (PNG sequence; MP4 and GIF listed
+  disabled as "coming soon"), range, size override, folder (with Choose…),
+  file name pattern, numbering by frame or from a start number, "Replace
+  existing files", a summary line (frame count, size, first and last file
+  name), progress bar and Cancel. Settings are remembered for the session only
+  (no preferences or project change). Export changes no document.
+- **Shortcut choice:** Ctrl/Cmd+M matches After Effects (Add to Render Queue)
+  and Premiere Pro (Export Media). No voXY default uses it, and none of the
+  open PRs (#18 to #21, #26, #27) adds it. On macOS it shadows the system
+  "Minimize" convention, as the Adobe apps do (eframe/winit adds no Window
+  menu, so nothing is taken from the app). Ctrl/Cmd+Shift+E was rejected: it
+  is "Remove All Effects" in After Effects.
+
+## Next slices: plan
+
+**Slice 2, MP4.**
+- `ffmpeg-next` already has `codec` and `format`; encode needs
+  `codec::encoder::video`, `format::output` (mp4 muxer) and `software-scaling`
+  for RGBA to YUV 4:2:0 (already enabled). No new Cargo feature for MP4.
+  Add an `Mp4Sink` in `voxy-export` behind a `FrameSink`; unsafe stays denied.
+- Encoder order: probe `h264_nvenc`, `h264_qsv`, `h264_amf`,
+  `h264_videotoolbox`, `h264_mf` by opening each with the target size (a
+  failed open falls through), then `libopenh264`. Report which one ran.
+  Hardware encoders cannot run on CI runners: test the probe order with a
+  fake list, and the OpenH264 path on Linux only where the distro FFmpeg has
+  it (skip cleanly otherwise).
+- Even sizes: H.264 4:2:0 needs even width and height. Round the export size
+  down to even (and say so in the dialog) or refuse, per encoder
+  (`deferred.md`).
+- Colour: tag BT.709, limited range, `colr` in the MP4. Straight alpha is
+  dropped (composite over the background, or black); MP4 has no alpha in
+  H.264. 10-bit (`p010`, HEVC Main10) needs a 16-bit readback first: the
+  compositor output is `Rgba8Unorm` only, so 10-bit is a separate decision.
+- Licences: OpenH264 is BSD-2-Clause and kvazaar BSD-3-Clause (LICENSING.md
+  "Encoders voXY ships"); both are reached through FFmpeg, not as Rust
+  crates, so `deny.toml` needs no change (it already bans x264, x265). If a
+  Rust `openh264` crate is chosen instead, it must pass `cargo deny`.
+- Windows: CI uses BtbN's `win64-lgpl-shared` build. Verify it contains the
+  encoders by running `ffmpeg -hide_banner -encoders` from that zip in CI and
+  grepping for `libopenh264` (and `h264_nvenc`, `h264_qsv`, `h264_amf`,
+  `h264_mf`); fail with a clear message if OpenH264 is missing. If BtbN's LGPL
+  build lacks it, ship OpenH264 (Cisco binary downloaded at run time for the
+  royalty coverage, LICENSING.md) or build FFmpeg ourselves.
+- Readback is synchronous per frame; add a small ring of readback buffers so
+  render, readback and encode overlap before tuning MP4 speed.
+- Video sources: `BlockingVideo` uses `Demand::Scrub` per frame; sequential
+  `Demand::Play` would decode faster for long exports.
+
+**Slice 3, GIF.** Either FFmpeg `palettegen`/`paletteuse` (needs the
+`ffmpeg-next` `filter` feature; `libavfilter-dev` is already in Linux CI) or an
+own median-cut quantiser in Rust (deterministic, no new dependency; `gifski`
+and `imagequant` are banned). GIF alpha is 1-bit: threshold straight alpha.
+
+## Verification (slice 1)
+
+See the PR for the commands and results. Drawing of the dialog is not
+verified visually (no display in the agent environment).
+
+## Found along the way (G1, not started)

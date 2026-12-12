@@ -70,6 +70,7 @@ pub enum Action {
     FileOpen,
     FileSave,
     FileSaveAs,
+    FileExport,
     FileImport,
     FilePaste,
     FileQuit,
@@ -185,6 +186,7 @@ impl Action {
         Action::FileOpen,
         Action::FileSave,
         Action::FileSaveAs,
+        Action::FileExport,
         Action::FileImport,
         Action::FilePaste,
         Action::FileQuit,
@@ -296,6 +298,20 @@ impl Action {
                     Nothing,
                     Global,
                     const { &[cmd_shift(Key::S)] },
+                )
+            },
+            // Ctrl/Cmd+M, as After Effects (Add to Render Queue) and
+            // Premiere Pro (Export Media). On macOS this takes Cmd+M from
+            // the system's "Minimize" convention, as those apps do; it is
+            // rebindable in Keyboard Shortcuts.
+            Action::FileExport => ActionDef {
+                fires_while_typing: true,
+                ..def(
+                    "file.export",
+                    "Export…",
+                    Composition,
+                    Global,
+                    const { &[cmd(Key::M)] },
                 )
             },
             Action::FileImport => ActionDef {

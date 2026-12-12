@@ -3885,6 +3885,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "voxy-export"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "voxy-core",
+ "voxy-media",
+ "voxy-render",
+]
+
+[[package]]
 name = "voxy-media"
 version = "0.1.0"
 dependencies = [
@@ -3974,6 +3987,7 @@ dependencies = [
  "toml",
  "tracing",
  "voxy-core",
+ "voxy-export",
  "voxy-media",
  "voxy-ofx-host",
  "voxy-render",

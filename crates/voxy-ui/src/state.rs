@@ -191,6 +191,10 @@ pub struct EditorState {
     /// A background import in progress (probing files off the UI thread),
     /// or `None`. The document is only touched when it finishes.
     pub import_job: Option<crate::import::ImportJob>,
+    /// The open File ▸ Export dialog (and its running export), if any.
+    pub export: Option<crate::export_dialog::ExportDialog>,
+    /// The last Export dialog's settings, for this session only.
+    pub export_memory: Option<crate::export_dialog::Fields>,
 }
 
 impl EditorState {
@@ -240,6 +244,8 @@ impl EditorState {
             last_create: None,
             workspace: crate::workspace::Workspace::default(),
             import_job: None,
+            export: None,
+            export_memory: None,
         };
         state.open_default_tab();
         state
@@ -1964,6 +1970,7 @@ impl EditorState {
             Action::FileSaveAs => {
                 self.save_as_dialog();
             }
+            Action::FileExport => self.open_export_dialog(),
             Action::FileImport => self.import_dialog(),
             Action::FilePaste => self.paste_import(),
             Action::EditUndo => {
