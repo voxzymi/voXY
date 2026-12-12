@@ -42,6 +42,7 @@ struct Request {
     close: Option<usize>,
     crumb: Option<usize>,
     link: Option<bool>,
+    backdrop: Option<bool>,
 }
 
 /// Draws the tabs and, when the active tab has navigated into precomps, the
@@ -84,6 +85,7 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
     {
         let last = tab.path.len() - 1;
         let linked = tab.link_playhead;
+        let backdrop = (tab.backdrop, state.backdrop_plan().err());
         ui.horizontal(|ui| {
             let mut on = linked;
             if ui
@@ -95,6 +97,21 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
                 .changed()
             {
                 req.link = Some(on);
+            }
+            let mut on = backdrop.0;
+            let tip = match backdrop.1 {
+                Some(why) if on => format!("No backdrop right now: {why}"),
+                _ => "Show the parent composition at 30% behind this one in the viewport, \
+                      with this composition's bounds outlined where the layer puts them. \
+                      Viewport only: export never shows it."
+                    .to_owned(),
+            };
+            if ui
+                .checkbox(&mut on, "Parent backdrop")
+                .on_hover_text(tip)
+                .changed()
+            {
+                req.backdrop = Some(on);
             }
             ui.separator();
             ui.weak("In:");
@@ -128,6 +145,9 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
     // Apply after drawing: the workspace was borrowed above.
     if let Some(on) = req.link {
         state.set_link_playhead(on);
+    }
+    if let Some(on) = req.backdrop {
+        state.set_backdrop(on);
     }
     if let Some(i) = req.close {
         state.close_tab(i);

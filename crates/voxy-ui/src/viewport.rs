@@ -36,6 +36,9 @@ pub enum Slot {
     Main = 0,
     /// The "before" side of the before/after split.
     Before = 1,
+    /// The parent composition behind the child's frame (parent backdrop,
+    /// viewport only).
+    Parent = 2,
 }
 
 /// Everything that determines a viewport frame. Rendering is skipped while
@@ -75,8 +78,8 @@ pub struct ViewportRenderer {
     render_state: RenderState,
     compositor: Compositor,
     pub media: MediaPool,
-    targets: [Option<Target>; 2],
-    last: [Option<FrameKey>; 2],
+    targets: [Option<Target>; 3],
+    last: [Option<FrameKey>; 3],
     /// The report of the last [`Slot::Main`] render.
     pub last_report: RenderReport,
     /// The last frame showed a stand-in for some video frame.
@@ -97,8 +100,8 @@ impl ViewportRenderer {
             render_state,
             compositor,
             media: MediaPool::new(Some(Arc::new(move || ctx.request_repaint()))),
-            targets: [None, None],
-            last: [None, None],
+            targets: [None, None, None],
+            last: [None, None, None],
             last_report: RenderReport::default(),
             approximate: false,
         }
@@ -107,7 +110,7 @@ impl ViewportRenderer {
     /// Forgets the last frames, so the next ones render even if nothing
     /// changed (after an OpenFX Retry).
     pub fn invalidate(&mut self) {
-        self.last = [None, None];
+        self.last = [None, None, None];
     }
 
     /// Lets the compositor run OpenFX effects through `runtime`.

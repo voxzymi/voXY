@@ -188,9 +188,16 @@ impl Panels<'_> {
             crate::empty_state::show_viewport_message(ui);
             return;
         };
+        // The parent backdrop (viewport only) moves and shrinks the child's
+        // frame to make room, so drops and picking use its rect as the panel.
+        let backdrop = self.state.active_backdrop();
+        let area = ui.max_rect();
         if let Some(comp) = self.state.comp() {
             let size = [comp.width, comp.height];
-            let panel = ui.max_rect();
+            let panel = match &backdrop {
+                Some(b) => crate::backdrop::layout(area, size, Some(&b.quad)),
+                None => area,
+            };
             crate::drops::viewport_drop(ui, self.state, comp_id, size, panel);
             crate::effects_panel::viewport_effect_drop(ui, self.state, comp_id, size, panel);
         }
@@ -245,10 +252,32 @@ impl Panels<'_> {
         };
         let scale = (avail.x / comp.width as f32).min(avail.y / comp.height as f32);
         let size = egui::vec2(comp.width as f32, comp.height as f32) * scale;
-        let rect = ui
-            .centered_and_justified(|ui| ui.add(egui::Image::new((id, size))))
-            .inner
-            .rect;
+        let rect = match &backdrop {
+            Some(b) => {
+                let rect = crate::backdrop::layout(area, [comp.width, comp.height], Some(&b.quad));
+                let parent = crate::backdrop::parent_frame(
+                    viewport,
+                    &doc,
+                    revision,
+                    b,
+                    rect,
+                    [comp.width, comp.height],
+                    ppp,
+                    self.state.asset_root(),
+                    playing,
+                );
+                crate::backdrop::paint_behind(ui, rect, [comp.width, comp.height], b, parent);
+                ui.put(rect, egui::Image::new((id, rect.size()))).rect
+            }
+            None => {
+                ui.centered_and_justified(|ui| ui.add(egui::Image::new((id, size))))
+                    .inner
+                    .rect
+            }
+        };
+        // The click area goes first: the divider and the effect handles are
+        // added after it, so they take the pointer where they overlap.
+        crate::viewport_pick::show(ui, self.state, comp_id, rect);
         if let (Some(pos), Some((before, _))) = (preview.split, before) {
             self.split_overlay(ui, rect, before, pos);
         }
