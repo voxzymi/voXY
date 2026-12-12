@@ -1210,3 +1210,48 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## G3: viewport picking, double-click and parent backdrop (done, PR open)
+
+Both parts are defined in the project's own docs (`design-media-comps.md` §7.1
+and §7.5, `deferred.md`), so both are built. No project-format change (the
+backdrop is view state, like "Link playhead"; nothing is saved).
+
+- **Picking** (`viewport_pick.rs`, `hit::pick_selectable`): a primary click on
+  the viewport selects the topmost layer under the pointer through the
+  same single-layer `selection` the timeline uses (not a document change);
+  empty canvas deselects; locked layers are skipped (click passes through);
+  hidden and out-of-time layers are never evaluated; scale, rotation and
+  parenting are honoured. The timeline scrolls to the picked row.
+- **Double-click**: a precomp layer opens via `open_precomp_layer(layer, shift)`,
+  the very call the timeline uses (preference and Shift identical). Other
+  layers are only selected (§7.1).
+- **Precedence**: panel drag-and-drop in progress (effect drops, project
+  items) > widgets drawn over the frame (effect point handles, before/after
+  divider) > primary click > nothing for other buttons. The viewport has no
+  pan or zoom today.
+- **Parent backdrop** (`backdrop.rs`, `Slot::Parent` in `viewport.rs`): per-tab
+  "Parent backdrop" checkbox next to "Link playhead". Parent rendered at the
+  mapped parent time (`parent_time_of`, clamped into the layer's span), drawn
+  at 30% behind the child's frame, placed by the inverse layer transform, child
+  bounds outlined; view fitted around both. Not drawn (tooltip gives the
+  reason) for remap, loop, speed 0, hidden or zero-scale layers. Viewport only.
+- **Not built**: Alt-cycle through overlapping layers (docs do not call for it);
+  Alt-replace on viewport drops (still listed in `deferred.md`).
+- **Tests**: 23 headless tests (`viewport_pick::tests`, `backdrop::tests`),
+  including real egui frames for click, double-click, handle precedence, drag
+  in progress and secondary button.
+- **Unverified**: nothing was looked at on screen (no display); the backdrop
+  drawing (mesh at 30%, outline, fitted layout) and the checkbox are tested only
+  through their geometry functions. GPU rendering of `Slot::Parent` is untested.
+- **Likely merge conflicts** with other open PRs: `panels.rs` (`viewport_ui`),
+  `state.rs` (one-word `pub(crate)` on `entry_layers`), `workspace.rs`
+  (`CompTab.backdrop`), `tabs_ui.rs`, `lib.rs` (two `mod` lines), `viewport.rs`
+  (slot arrays), `docs/progress.md`, `docs/deferred.md`.
+
+### Found along the way (G3)
+- No UI or command sets `flags.locked` or a layer's `parent` today (only the
+  flags exist), so locked/parented layers can only come from files; the tests
+  set them with a test-only command.
+- `viewport_ui` computes the drop panel from `ui.max_rect()` and the image from
+  `available_size()`; they agree today but are two sources of the same fit.
