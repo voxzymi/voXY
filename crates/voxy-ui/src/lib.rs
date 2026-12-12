@@ -42,6 +42,7 @@ mod timeline;
 mod tips;
 mod transport;
 mod viewport;
+mod viewport_nav;
 mod workspace;
 
 use std::path::PathBuf;

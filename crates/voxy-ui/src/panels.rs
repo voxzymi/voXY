@@ -188,18 +188,33 @@ impl Panels<'_> {
             crate::empty_state::show_viewport_message(ui);
             return;
         };
-        if let Some(comp) = self.state.comp() {
-            let size = [comp.width, comp.height];
-            let panel = ui.max_rect();
-            crate::drops::viewport_drop(ui, self.state, comp_id, size, panel);
-            crate::effects_panel::viewport_effect_drop(ui, self.state, comp_id, size, panel);
+        // Magnification menu and overlay toggles (design-ux 8.4), then the
+        // zoom the composition fits at in the space left.
+        crate::viewport_nav::toolbar(ui, self.state, self.state.view.last_fit);
+        let panel = ui.available_rect_before_wrap();
+        let ppp = ui.ctx().pixels_per_point();
+        let comp_size = self
+            .state
+            .comp()
+            .map_or((1, 1), |c| (c.width.max(1), c.height.max(1)));
+        let fit = crate::viewport_nav::fit_zoom(comp_size, panel.size(), ppp);
+        let picture = crate::viewport_nav::place(ui, self.state, panel, comp_size, fit, ppp);
+        {
+            // Drops map pointer to composition pixels by fitting the
+            // composition into the rect they are given: the fitted rect that
+            // reproduces the (zoomed, panned) picture.
+            let drop_panel = crate::viewport_nav::drop_panel(picture, panel);
+            let size = [comp_size.0, comp_size.1];
+            crate::drops::viewport_drop(ui, self.state, comp_id, size, drop_panel);
+            crate::effects_panel::viewport_effect_drop(ui, self.state, comp_id, size, drop_panel);
         }
         let Some(viewport) = self.viewport.as_deref_mut() else {
             ui.centered_and_justified(|ui| ui.label("GPU viewport unavailable"));
             return;
         };
-        let avail = ui.available_size();
-        let ppp = ui.ctx().pixels_per_point();
+        // Render at the resolution the picture is shown at (physical pixels).
+        let zoom = self.state.view.effective(fit);
+        let shown_px = egui::vec2(comp_size.0 as f32, comp_size.1 as f32) * zoom;
         let (doc, revision) = self.state.view_document();
         let preview = self.state.effects_preview;
         let playing = self.state.transport.is_playing();
@@ -215,7 +230,7 @@ impl Panels<'_> {
         };
         let frame = viewport.frame(
             &shot,
-            avail * ppp,
+            shown_px,
             self.state.asset_root(),
             playing,
             crate::viewport::Slot::Main,
@@ -232,27 +247,29 @@ impl Panels<'_> {
             shot.effects = voxy_render::EffectsView::Bypass;
             viewport.frame(
                 &shot,
-                avail * ppp,
+                shown_px,
                 self.state.asset_root(),
                 playing,
                 crate::viewport::Slot::Before,
             )
         });
-        // Fit the whole composition into the panel, preserving aspect ratio.
-        // The frame itself is rendered at most at full resolution.
-        let Some(comp) = doc.comp(comp_id) else {
-            return;
-        };
-        let scale = (avail.x / comp.width as f32).min(avail.y / comp.height as f32);
-        let size = egui::vec2(comp.width as f32, comp.height as f32) * scale;
-        let rect = ui
-            .centered_and_justified(|ui| ui.add(egui::Image::new((id, size))))
-            .inner
-            .rect;
+        // The picture sits where the viewport navigation put it (fitted by
+        // default); the frame itself is rendered at most at full resolution.
+        let rect = picture;
+        ui.allocate_rect(panel, egui::Sense::hover());
+        ui.painter_at(panel).image(
+            id,
+            rect,
+            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+        crate::viewport_nav::overlays(ui, self.state, rect, comp_size, panel);
         if let (Some(pos), Some((before, _))) = (preview.split, before) {
             self.split_overlay(ui, rect, before, pos);
         }
         crate::gizmo::show(ui, self.state, &doc, comp_id, rect);
+        // Space or middle-button drag pans; added last so it wins the drag.
+        crate::viewport_nav::pan_input(ui, self.state, panel, rect);
     }
 
     /// The before/after split over the viewport frame at `rect`: the frame

@@ -111,6 +111,8 @@ pub struct EditorState {
     pub timeline: crate::timeline::TimelineView,
     pub graph: crate::graph_editor::GraphView,
     pub transport: crate::transport::Transport,
+    /// Viewport zoom, pan and overlays (view state, never saved).
+    pub view: crate::viewport_nav::ViewNav,
     pub project: ProjectState,
     pub keymap: Keymap,
     pub dialogs: Box<dyn Dialogs>,
@@ -204,6 +206,7 @@ impl EditorState {
             timeline: crate::timeline::TimelineView::default(),
             graph: crate::graph_editor::GraphView::default(),
             transport: crate::transport::Transport::default(),
+            view: crate::viewport_nav::ViewNav::default(),
             project: ProjectState::default(),
             keymap: Keymap::default(),
             dialogs: Box::new(NativeDialogs),
@@ -2028,6 +2031,12 @@ impl EditorState {
             Action::EaseApplyOscillation => self.apply_kind(InterpKind::Oscillation),
             Action::EaseApplySteps => self.apply_kind(InterpKind::Steps),
             Action::EaseApplySteppedRamp => self.apply_kind(InterpKind::SteppedRamp),
+            Action::ViewFit
+            | Action::ViewZoomIn
+            | Action::ViewZoomOut
+            | Action::ViewZoom100
+            | Action::ViewToggleSafeAreas
+            | Action::ViewToggleGrid => self.perform_view_action(action),
             Action::EffectApplyLast
             | Action::EffectCopy
             | Action::EffectPaste

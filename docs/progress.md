@@ -1210,3 +1210,51 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## E2 item 8.4: viewport navigation (branch `claude/e2-ae-polish-84`)
+
+PR 2 of 2 for E2; independent of the 8.2 PR (`claude/e2-ae-polish-82`). Built on
+`main` only. No project-format change: everything here is view state (never
+saved, never in the history), so the reserved 0.8.0 / 0.9.0 / 0.10.0 numbers
+are untouched.
+
+Current bindings on `main` before this work: none. The viewport always fitted
+the whole composition; scroll, Space and drag did nothing there. Added (logic in
+the UI-free, unit-tested `viewport_nav.rs`):
+
+- **Magnification menu** in a strip above the viewport: Fit, then 6.25% to
+  1600%. 100% is one composition pixel per physical screen pixel (HiDPI aware).
+  The viewport now renders at the resolution it is shown at (never above full
+  size, as before), so zooming in is sharp up to 100% and then magnified.
+- **Scroll** (or Ctrl+scroll / pinch) over the viewport zooms about the pointer.
+- **Space + drag** or **middle-button drag** pans (the picture cannot be dragged
+  out of view). Space is also play/pause: over the viewport, a bare Space press
+  is held until Space comes up and plays/pauses only if no pan happened, so a
+  tap still plays (it now starts on release, over the viewport only). Elsewhere
+  Space is unchanged.
+- **Safe areas** (90% and 80% guides plus a centre cross) and a **grid** (spacing
+  adapts to the zoom), as toggles in the strip; neither is saved or rendered.
+- Actions (rebindable, scope Editor): `view.fit` `/`, `view.zoom_in` `.`,
+  `view.zoom_out` `,`, `view.zoom_100` (no key), `view.toggle_safe_areas`
+  Ctrl/Cmd+`/`, `view.toggle_grid` Ctrl/Cmd+`'`. Menu: Composition > Viewport.
+  Two Tips of the Day. `Keymap::default().conflicts()` is empty (test); none of
+  the keys appear in E1 (P S R T A U), the 8.2 PR (J K L I O [ ] B N End), C3, C4
+  (Ctrl/Cmd+K, +Shift+K, +Shift+P), C5 (Ctrl+J, Ctrl+F, Ctrl+Shift+Left/Right)
+  as far as their branches show.
+- Drops onto the viewport (Project items and effects) map the pointer through the
+  zoomed and panned picture (`drop_panel`); in Fit mode that is the same panel
+  as before.
+- Not verified visually (no display): the strip layout, the picture placement
+  and clipping when zoomed past the panel, the guide and grid look, hover cursors
+  and drag feel, the Space tap/pan hand-off, and effect handles and the Before/
+  After divider while zoomed (they use the picture rect, but only the mapping
+  maths is tested).
+- Not built: zoom to selection, rulers and guides, a pixel-aspect-corrected
+  view, remembering zoom per composition tab or across sessions.
+- Likely merge-conflict spots (additive): `actions.rs` (variants and `ALL` after
+  `EaseApplySteppedRamp`, `def()` arms before the "Effects" comment), `state.rs`
+  (`view` field, its initializer, one arm after `EaseApplySteppedRamp`), `lib.rs`
+  (`mod viewport_nav;`), `app.rs` (the Space gate in `shortcuts`, one menu block),
+  `panels.rs` (the top half of `viewport_ui`, which G3's viewport picking also
+  edits: it must use the `picture` rect instead of the fitted rect), `tips.toml`
+  (before `comp-settings`), this file. The 8.2 PR touches the same files nearby.

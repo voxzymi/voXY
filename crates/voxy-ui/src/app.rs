@@ -333,10 +333,31 @@ impl VoxyApp {
         {
             return;
         }
+        // Space over the viewport is play/pause *or* the start of a pan: the
+        // press is held back and decided when Space comes up (design-ux 8.4).
+        use crate::viewport_nav::{Gate, space_gate};
+        let space_down = ctx.input(|i| i.key_down(egui::Key::Space));
+        let gate = space_gate(
+            self.state.view.space_held,
+            space_down,
+            self.state.view.panned,
+        );
+        if gate != Gate::Wait {
+            self.state.view.space_held = false;
+            if gate == Gate::Fire {
+                self.run(Action::TransportPlayPause);
+            }
+        }
         let typing = ctx.egui_wants_keyboard_input();
         let project_focused = self.state.project.focused;
+        let space_pressed = ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.is_none());
         let fired = ctx.input_mut(|i| self.state.keymap.dispatch(i, project_focused, typing));
         for action in fired {
+            if action == Action::TransportPlayPause && space_pressed && self.state.view.hovered {
+                self.state.view.space_held = true;
+                self.state.view.panned = false;
+                continue;
+            }
             if let Err(why) = self.state.availability(action) {
                 self.state.info(why);
             } else {
@@ -451,6 +472,11 @@ impl VoxyApp {
             ui.menu_button("Composition", |ui| {
                 self.item(ui, Action::CompositionSettings);
                 self.item(ui, Action::CompositionGoToParent);
+                ui.menu_button("Viewport", |ui| {
+                    for action in crate::viewport_nav::VIEW_MENU {
+                        self.item(ui, action);
+                    }
+                });
                 ui.separator();
                 crate::project_panel::reveal_in_composition_menu(ui, &mut self.state);
                 ui.separator();
