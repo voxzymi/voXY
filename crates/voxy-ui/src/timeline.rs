@@ -23,7 +23,7 @@ use voxy_core::{Composition, FrameRate, Layer, LayerId, LayerKind, PropId, Prope
 
 use crate::panels::timecode_at;
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 const HEADER_W: f32 = 230.0;
 const RULER_H: f32 = 24.0;
@@ -234,7 +234,7 @@ fn drop_on_timeline(ui: &Ui, state: &mut EditorState, comp: &Composition, cx: Cx
             ui.painter().rect_stroke(
                 area.shrink(2.0),
                 4.0,
-                Stroke::new(2.0, ACCENT),
+                Stroke::new(2.0, accent()),
                 egui::StrokeKind::Inside,
             );
         }
@@ -303,7 +303,7 @@ fn drop_on_timeline(ui: &Ui, state: &mut EditorState, comp: &Composition, cx: Cx
                 painter.rect_stroke(
                     rows[i],
                     0.0,
-                    Stroke::new(2.0, ACCENT),
+                    Stroke::new(2.0, accent()),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -355,7 +355,7 @@ fn ruler(ui: &mut Ui, state: &mut EditorState, duration: Time, cx: Cx) {
             if x >= lane.left() && x <= lane.right() {
                 lane_painter.line_segment(
                     [pos2(x, rect.top()), pos2(x, rect.bottom())],
-                    Stroke::new(1.0, ACCENT),
+                    Stroke::new(1.0, accent()),
                 );
             }
         }
@@ -424,7 +424,7 @@ fn playhead(painter: &Painter, cx: Cx, lane: Rect, head: bool) {
     }
     painter.line_segment(
         [pos2(x, lane.top()), pos2(x, lane.bottom())],
-        Stroke::new(1.5, ACCENT),
+        Stroke::new(1.5, accent()),
     );
     if head {
         painter.add(Shape::convex_polygon(
@@ -433,7 +433,7 @@ fn playhead(painter: &Painter, cx: Cx, lane: Rect, head: bool) {
                 pos2(x + 5.0, lane.top()),
                 pos2(x, lane.top() + 7.0),
             ],
-            ACCENT,
+            accent(),
             Stroke::NONE,
         ));
     }
@@ -488,7 +488,7 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
     let text = ui.visuals().text_color();
 
     if selected {
-        painter.rect_filled(rect, 0.0, ACCENT.linear_multiply(0.18));
+        painter.rect_filled(rect, 0.0, accent().linear_multiply(0.18));
     }
     painter.line_segment(
         [rect.left_bottom(), rect.right_bottom()],
@@ -790,7 +790,7 @@ fn property_row(ui: &mut Ui, state: &mut EditorState, layer: &Layer, p: &Propert
                 }
             }
             let (fill, stroke) = if is_sel {
-                (ACCENT, Stroke::new(1.5, Color32::WHITE))
+                (accent(), Stroke::new(1.5, Color32::WHITE))
             } else {
                 (
                     Color32::from_gray(205),

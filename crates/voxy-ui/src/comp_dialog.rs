@@ -12,7 +12,7 @@ use crate::comp_draft::{
     frame_aspect_text, memory_text, pixel_aspect_name, timecode_readout, validate_preset_name,
 };
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 /// Frame rates in the dropdown next to the field.
 const FPS_CHOICES: [&str; 8] = ["23.976", "24", "25", "29.97", "30", "50", "59.94", "60"];
@@ -471,7 +471,7 @@ fn anchor_grid(ui: &mut Ui, anchor: &mut (u8, u8)) {
                         rect,
                         3.0,
                         if on {
-                            ACCENT
+                            accent()
                         } else {
                             ui.visuals().widgets.inactive.bg_fill
                         },
@@ -480,7 +480,7 @@ fn anchor_grid(ui: &mut Ui, anchor: &mut (u8, u8)) {
                         p.rect_stroke(
                             rect,
                             3.0,
-                            Stroke::new(1.0, ACCENT),
+                            Stroke::new(1.0, accent()),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -512,7 +512,7 @@ fn footer(ui: &mut Ui, d: &mut Draft, outcome: &mut Outcome) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let ok = ui.add_enabled(
                 !d.has_errors(),
-                egui::Button::new(RichText::new("OK").strong()).fill(ACCENT.linear_multiply(0.7)),
+                egui::Button::new(RichText::new("OK").strong()).fill(accent().linear_multiply(0.7)),
             );
             if ok.clicked() {
                 *outcome = Outcome::Ok;
@@ -582,7 +582,7 @@ fn confirm(ui: &mut Ui, state: &mut EditorState, d: &mut Draft, outcome: &mut Ou
             if ui
                 .add(
                     egui::Button::new(RichText::new("Apply").strong())
-                        .fill(ACCENT.linear_multiply(0.7)),
+                        .fill(accent().linear_multiply(0.7)),
                 )
                 .clicked()
             {

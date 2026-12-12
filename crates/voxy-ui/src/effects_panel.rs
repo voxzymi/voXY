@@ -16,7 +16,7 @@ use voxy_core::registry::{Category, EffectDef};
 use voxy_core::{Layer, LayerId};
 
 use crate::state::EditorState;
-use crate::theme::ACCENT;
+use crate::theme::accent;
 
 /// Shown when an effect is dropped with no layer under it and nothing
 /// selected.
@@ -321,7 +321,7 @@ pub fn timeline_effect_drop(ui: &Ui, state: &mut EditorState) {
     if let Some(rect) = highlight {
         let p = ui.painter_at(area);
         let col = if allowed {
-            ACCENT
+            accent()
         } else {
             ui.visuals().error_fg_color
         };
@@ -404,7 +404,7 @@ pub fn viewport_effect_drop(
 
     if let Some(q) = quad {
         let col = if allowed {
-            ACCENT
+            accent()
         } else {
             ui.visuals().error_fg_color
         };
@@ -476,7 +476,7 @@ pub fn effect_controls_drop(
     };
 
     let col = if allowed {
-        ACCENT
+        accent()
     } else {
         ui.visuals().error_fg_color
     };
@@ -529,7 +529,7 @@ fn drag_badge(ctx: &Context, at: Pos2, text: &str, allowed: bool) {
         painter.layout_no_wrap(text.to_owned(), FontId::proportional(13.0), Color32::WHITE);
     let pad = vec2(6.0, 4.0);
     let bg = if allowed {
-        ACCENT
+        accent()
     } else {
         Color32::from_rgb(170, 60, 60)
     };
