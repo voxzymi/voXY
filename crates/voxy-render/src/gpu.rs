@@ -30,12 +30,20 @@ impl GpuContext {
         let instance =
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter = wgpu::util::initialize_adapter_from_env_or_default(&instance, None).await?;
+        // wgpu's default limits where the adapter has them, as the app's
+        // eframe device does: vello (shape layers) needs more storage
+        // buffers per stage than the downlevel defaults allow.
+        let supported = adapter.limits();
+        let base = if wgpu::Limits::default().check_limits(&supported) {
+            wgpu::Limits::default()
+        } else {
+            wgpu::Limits::downlevel_defaults()
+        };
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("voxy-headless"),
                 required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::downlevel_defaults()
-                    .using_resolution(adapter.limits()),
+                required_limits: base.using_resolution(supported),
                 ..Default::default()
             })
             .await?;

@@ -3977,6 +3977,7 @@ dependencies = [
  "voxy-media",
  "voxy-ofx-host",
  "voxy-render",
+ "voxy-vector",
  "wgpu",
 ]
 
@@ -3984,7 +3985,10 @@ dependencies = [
 name = "voxy-vector"
 version = "0.1.0"
 dependencies = [
+ "kurbo",
+ "thiserror 2.0.21",
  "vello",
+ "voxy-core",
 ]
 
 [[package]]
