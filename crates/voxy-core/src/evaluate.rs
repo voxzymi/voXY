@@ -16,6 +16,7 @@ use crate::document::Document;
 use crate::effect::{EffectMatte, EffectTypeId};
 use crate::id::{AssetId, CompId, EffectId, LayerId};
 use crate::layer::{BlendMode, Layer, LayerKind, Transform};
+use crate::matte::TrackMatte;
 use crate::property::Property;
 use crate::time::{FrameRate, Time};
 use crate::value::Value;
@@ -49,6 +50,19 @@ pub struct EvaluatedLayer {
     pub effects: Vec<EvaluatedEffect>,
     /// Enabled placeholder effects skipped on this layer.
     pub missing_effects: usize,
+    /// The layer's track matte, with its source evaluated at the same time
+    /// ([`crate::matte`]).
+    pub matte: Option<EvaluatedMatte>,
+}
+
+/// A track matte with its source layer evaluated.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvaluatedMatte {
+    pub matte: TrackMatte,
+    /// The source layer, or `None` outside its in and out points (no
+    /// coverage). Its own visibility switch is ignored: a matte source is
+    /// never drawn by itself, only through the layers it limits.
+    pub source: Option<Box<EvaluatedLayer>>,
 }
 
 /// An effect with every parameter resolved at one time.
@@ -220,24 +234,15 @@ fn evaluate_in(
         .as_color()
         .unwrap_or(LinearRgba::BLACK);
     let mut worlds = WorldCache::new(c, time);
+    // Layers used as a track matte are drawn only through the layers they
+    // limit.
+    let sources = crate::matte::matte_sources(c);
     let layers = c
         .layers
         .iter()
         .rev()
-        .filter(|l| l.is_active_at(time))
-        .map(|l| EvaluatedLayer {
-            id: l.id,
-            content: content(doc, l, time, scope),
-            world: worlds.world(l.id),
-            opacity: scalar(&l.transform.opacity, time, 1.0).clamp(0.0, 1.0),
-            blend: l.blend_mode,
-            effects: effects(l, time, c.frame_rate, progress(l, time)),
-            missing_effects: l
-                .effects
-                .iter()
-                .filter(|fx| fx.enabled && fx.is_placeholder())
-                .count(),
-        })
+        .filter(|l| l.is_active_at(time) && !sources.contains(&l.id))
+        .map(|l| evaluate_layer(doc, c, l, time, scope, &mut worlds, 0))
         .collect();
     Some(EvaluatedComp {
         comp,
@@ -248,6 +253,44 @@ fn evaluate_in(
         background,
         layers,
     })
+}
+
+/// One layer of `c` at `time`. `depth` counts the track mattes followed to
+/// get here; validation forbids cycles, and the bound keeps a corrupt
+/// document from recursing forever.
+fn evaluate_layer(
+    doc: &Document,
+    c: &Composition,
+    l: &Layer,
+    time: Time,
+    scope: &mut Scope,
+    worlds: &mut WorldCache<'_>,
+    depth: usize,
+) -> EvaluatedLayer {
+    let matte = l
+        .matte
+        .filter(|_| depth <= c.layers.len())
+        .map(|m| EvaluatedMatte {
+            matte: m,
+            source: c
+                .layer(m.layer)
+                .filter(|s| s.in_point <= time && time < s.out_point)
+                .map(|s| Box::new(evaluate_layer(doc, c, s, time, scope, worlds, depth + 1))),
+        });
+    EvaluatedLayer {
+        id: l.id,
+        content: content(doc, l, time, scope),
+        world: worlds.world(l.id),
+        opacity: scalar(&l.transform.opacity, time, 1.0).clamp(0.0, 1.0),
+        blend: l.blend_mode,
+        effects: effects(l, time, c.frame_rate, progress(l, time)),
+        missing_effects: l
+            .effects
+            .iter()
+            .filter(|fx| fx.enabled && fx.is_placeholder())
+            .count(),
+        matte,
+    }
 }
 
 /// `(time − in) / (out − in)`, clamped to `0..=1` (0 for an empty layer).

@@ -16,7 +16,7 @@ use super::{
     Compositor, LayerUniform, MAX_RENDER_DEPTH, RenderReport, VideoFrames, WORKING_FORMAT,
 };
 use crate::kernels::{Kernel, PassContext, Rect, chain_rod};
-use crate::plan::{ChainPlan, DrawSource};
+use crate::plan::{ChainPlan, DrawSource, TrackMatteNode};
 
 /// The memory the cache of rendered chains may hold.
 const CHAIN_BUDGET_BYTES: u64 = 512 * 1024 * 1024;
@@ -167,6 +167,36 @@ enum SourceBind {
     Image(AssetId),
     Video(usize),
     Nested(u64),
+    /// A rendered chain (a track matte's source with effects), by key.
+    Chain(u64),
+}
+
+/// The track-matte pipeline for `mode` ([`matte_mode_index`]): the
+/// chain's result times the matte's coverage (`shaders/track_matte.wgsl`).
+pub(super) fn matte_pipeline(
+    device: &wgpu::Device,
+    chain_layout: &wgpu::BindGroupLayout,
+    mode: u32,
+) -> wgpu::RenderPipeline {
+    let label = format!("voxy-track-matte-{mode}");
+    let body = format!(
+        "const MATTE_MODE: u32 = {mode}u;\n{}",
+        include_str!("../shaders/track_matte.wgsl")
+    );
+    let module = super::shader(device, &label, &body, true);
+    super::pipeline(
+        device,
+        &label,
+        &module,
+        &[None, Some(chain_layout)],
+        WORKING_FORMAT,
+        None,
+    )
+}
+
+/// Bit 0: inverted; bit 1: luma.
+pub(super) fn matte_mode_index(m: &voxy_core::TrackMatte) -> usize {
+    usize::from(m.invert) | usize::from(m.channel == voxy_core::MatteChannel::Luma) << 1
 }
 
 impl Compositor {
@@ -190,6 +220,19 @@ impl Compositor {
         if depth > MAX_RENDER_DEPTH {
             report.skipped_precomps += 1;
             return None;
+        }
+        // A track matte's source with effects (or a nested composition) is
+        // rendered first, in its own submission, before this chain records
+        // anything: its uploads then never wait on this chain's encoder.
+        let matte_input = chain.matte.as_ref().and_then(|m| m.input.as_ref());
+        match matte_input.map(|i| &i.source) {
+            Some(DrawSource::Chain { chain: inner, .. }) => {
+                self.render_chain(device, queue, assets, video, inner, depth + 1, report);
+            }
+            Some(DrawSource::Comp { plan, .. }) => {
+                self.render_nested(device, queue, assets, video, plan, depth + 1, report);
+            }
+            _ => {}
         }
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("voxy-chain"),
@@ -230,6 +273,21 @@ impl Compositor {
             }
             inputs.push(prepared);
         }
+        // The matte source; one that cannot be drawn gives no coverage.
+        let matte_prepared = matte_input.and_then(|input| {
+            self.prepare_source(
+                device,
+                queue,
+                &mut encoder,
+                assets,
+                video,
+                &input.source,
+                input.size,
+                space,
+                depth + 1,
+                report,
+            )
+        });
         let size = size.filter(|s| s.x > 0.0 && s.y > 0.0)?;
 
         let nodes: Vec<(Kernel, &voxy_core::EvaluatedEffect)> = chain
@@ -346,7 +404,7 @@ impl Compositor {
             layer_size: size,
             seed: 0,
         };
-        let (cur, lut_missing) = self.run_effects(
+        let (mut cur, lut_missing) = self.run_effects(
             device,
             queue,
             &mut encoder,
@@ -358,6 +416,18 @@ impl Compositor {
             assets,
             report,
         );
+        if let Some(m) = &chain.matte {
+            cur = self.apply_track_matte(
+                device,
+                queue,
+                &mut encoder,
+                &entry,
+                cur,
+                m,
+                matte_prepared.as_ref(),
+                texel_from_layer,
+            );
+        }
         queue.submit([encoder.finish()]);
         self.chain_stats.renders += 1;
         entry.result = cur;
@@ -432,9 +502,21 @@ impl Compositor {
                     self.render_nested(device, queue, assets, video, plan, depth + 1, report)?;
                 (SourceBind::Nested(key), size, [*opacity, 0.0, 0.0, 0.0], 1)
             }
-            // The planner never nests chains, and adjustment layers are
-            // rendered by `render_adjustment`.
-            DrawSource::Chain { .. } | DrawSource::Adjustment { .. } => return None,
+            // Only a track matte's source is a chain, rendered before the
+            // chain that reads it (see `render_chain`). Its picture covers
+            // its region of definition, from `rod.min`.
+            DrawSource::Chain { chain, opacity } => {
+                let key = chain.content_key();
+                let e = self.chains.get(&key)?;
+                (
+                    SourceBind::Chain(key),
+                    Some(e.rod.size()),
+                    [*opacity, 0.0, 0.0, 0.0],
+                    1,
+                )
+            }
+            // Adjustment layers are rendered by `render_adjustment`.
+            DrawSource::Adjustment { .. } => return None,
         })
     }
 
@@ -451,6 +533,10 @@ impl Compositor {
                 .nested
                 .get(k)
                 .map_or(&self.blank_image, |e| &e.bind_group),
+            SourceBind::Chain(k) => self
+                .chains
+                .get(k)
+                .map_or(&self.blank_image, ChainEntry::draw_group),
         }
     }
 
@@ -580,6 +666,154 @@ impl Compositor {
             out[*index].push((Arc::clone(name), texture, view));
         }
         out
+    }
+
+    /// The track-matte step of a chain (design proposal §4.2): draws the
+    /// matte source into a texture like the chain's, through its placement
+    /// in the layer's space, then multiplies the chain's current result
+    /// (texture `cur` of `entry`) by its coverage into another texture of
+    /// `entry`, whose index it returns.
+    #[allow(clippy::too_many_arguments)]
+    fn apply_track_matte(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        entry: &ChainEntry,
+        cur: usize,
+        node: &TrackMatteNode,
+        prepared: Option<&Prepared>,
+        texel_from_layer: DAffine2,
+    ) -> usize {
+        let texels = entry.size;
+        let mut matte_texture = None;
+        if let (Some(input), Some((bind, Some(size), color, mode))) = (&node.input, prepared)
+            && size.x > 0.0
+            && size.y > 0.0
+        {
+            let origin = match bind {
+                SourceBind::Chain(k) => self.chains.get(k).map_or(DVec2::ZERO, |e| e.rod.min),
+                _ => DVec2::ZERO,
+            };
+            let clip_from_texel = DAffine2::from_mat2_translation(
+                DMat2::from_diagonal(DVec2::new(
+                    2.0 / f64::from(texels.0),
+                    -2.0 / f64::from(texels.1),
+                )),
+                DVec2::new(-1.0, 1.0),
+            );
+            let m = clip_from_texel
+                * texel_from_layer
+                * input.from_input
+                * DAffine2::from_translation(origin);
+            let u = LayerUniform {
+                col0: [
+                    m.matrix2.x_axis.x as f32,
+                    m.matrix2.x_axis.y as f32,
+                    0.0,
+                    0.0,
+                ],
+                col1: [
+                    m.matrix2.y_axis.x as f32,
+                    m.matrix2.y_axis.y as f32,
+                    0.0,
+                    0.0,
+                ],
+                col2: [m.translation.x as f32, m.translation.y as f32, 0.0, 0.0],
+                size: [size.x as f32, size.y as f32, 0.0, 0.0],
+                color: *color,
+                mode: [*mode, 0, 0, 0],
+            };
+            self.ensure_matte_uniforms(device);
+            let (buffer, uniforms, _) = self.matte_uniforms.as_ref().expect("ensured");
+            queue.write_buffer(buffer, 0, bytemuck::bytes_of(&u));
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("voxy-track-matte"),
+                size: wgpu::Extent3d {
+                    width: texels.0,
+                    height: texels.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: WORKING_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("voxy-track-matte-source"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                });
+                pass.set_pipeline(&self.layer_pipeline);
+                pass.set_bind_group(0, uniforms, &[0]);
+                pass.set_bind_group(1, self.source_group(bind), &[]);
+                pass.draw(0..6, 0..1);
+            }
+            matte_texture = Some((texture, view));
+        }
+        let matte_view = matte_texture.as_ref().map_or(&self.blank_view, |(_, v)| v);
+        let next = (0..entry.views.len())
+            .find(|&t| t != cur)
+            .expect("a free texture");
+        let input = self.effect_input(device, &entry.views[cur], &entry.views[cur], matte_view);
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("voxy-track-matte"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &entry.views[next],
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.matte_pipelines[matte_mode_index(&node.matte)]);
+        pass.set_bind_group(1, &input, &[]);
+        pass.draw(0..3, 0..1);
+        drop(pass);
+        self.chain_stats.passes += 1;
+        next
+    }
+
+    fn ensure_matte_uniforms(&mut self, device: &wgpu::Device) {
+        if self.matte_uniforms.is_some() {
+            return;
+        }
+        let cap = self.uniform_stride;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("voxy-matte-uniforms"),
+            size: cap,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("voxy-matte-uniforms"),
+            layout: &self.layer_uniform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &buffer,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(std::mem::size_of::<LayerUniform>() as u64),
+                }),
+            }],
+        });
+        self.matte_uniforms = Some((buffer, bind_group, cap));
     }
 
     fn ensure_input_uniforms(&mut self, device: &wgpu::Device, len: u64) {
@@ -1072,6 +1306,15 @@ impl Compositor {
                 .iter()
                 .filter_map(|n| n.kernel.asset(&n.effect)),
         );
+        if let Some(input) = chain.matte.as_ref().and_then(|m| m.input.as_ref()) {
+            let matte = crate::plan::DrawOp {
+                source: input.source.clone(),
+                local_size: input.size,
+                output_from_local: DAffine2::IDENTITY,
+                blend: voxy_core::BlendMode::Normal,
+            };
+            ids.extend(crate::plan::draw_assets(&matte));
+        }
         ids.into_iter()
             .map(|a| {
                 (

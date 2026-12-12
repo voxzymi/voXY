@@ -163,6 +163,14 @@ pub enum ValidationError {
     MissingParent { layer: LayerId, parent: LayerId },
     #[error("{0} is part of a parenting cycle")]
     ParentCycle(LayerId),
+    #[error(
+        "{layer} uses {matte} as its track matte, which is not another layer of the same composition"
+    )]
+    MissingMatte { layer: LayerId, matte: LayerId },
+    #[error("{0} is part of a track-matte cycle")]
+    MatteCycle(LayerId),
+    #[error("adjustment layer {0} cannot use a track matte")]
+    AdjustmentMatte(LayerId),
     #[error("{layer} references missing {asset}")]
     MissingAsset { layer: LayerId, asset: AssetId },
     #[error("{layer} references missing {comp}")]
@@ -478,6 +486,7 @@ impl Document {
                 }
             }
             validate_parenting(comp)?;
+            validate_mattes(comp)?;
         }
         for &id in self.comps.keys() {
             if self.comp_contains(id, id) {
@@ -562,6 +571,27 @@ fn validate_layer_props(layer: &Layer) -> Result<(), ValidationError> {
             ..
         } => expect_key(remap, keys::TIME_REMAP)?,
         _ => {}
+    }
+    Ok(())
+}
+
+/// Track mattes name another layer of the same composition, never an
+/// adjustment layer's, and never form a cycle (`crate::matte`).
+fn validate_mattes(comp: &Composition) -> Result<(), ValidationError> {
+    for layer in &comp.layers {
+        let Some(m) = layer.matte else { continue };
+        if m.layer == layer.id || comp.layer(m.layer).is_none() {
+            return Err(ValidationError::MissingMatte {
+                layer: layer.id,
+                matte: m.layer,
+            });
+        }
+        if matches!(layer.kind, LayerKind::Adjustment) {
+            return Err(ValidationError::AdjustmentMatte(layer.id));
+        }
+        if crate::matte::matte_reaches(comp, m.layer, layer.id) {
+            return Err(ValidationError::MatteCycle(layer.id));
+        }
     }
     Ok(())
 }

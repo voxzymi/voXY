@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effect::EffectInstance;
 use crate::id::{AssetId, CompId, EffectId, LayerId, PropId};
+use crate::matte::TrackMatte;
 use crate::property::{Property, keys};
 use crate::time::Time;
 use crate::value::Value;
@@ -282,6 +283,9 @@ pub struct Layer {
     pub transform: Transform,
     #[serde(default)]
     pub blend_mode: BlendMode,
+    /// The layer's track matte, if any (format 0.11.0, [`crate::matte`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matte: Option<TrackMatte>,
     /// The effect stack: index 0 is applied first (format 0.7.0).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<EffectInstance>,

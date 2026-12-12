@@ -401,6 +401,20 @@ impl Command for UnprecomposeLayer {
         }
         remap_parents(&mut copies, &map);
         super::effects::remap_layer_refs(&mut copies, &map);
+        // A track matte whose source was dropped (outside the precomp
+        // layer's time) cannot point at it.
+        let kept_ids: HashSet<LayerId> = copies.iter().map(|c| c.id).collect();
+        for c in &mut copies {
+            if c.matte.is_some_and(|m| !kept_ids.contains(&m.layer)) {
+                c.matte = None;
+            }
+        }
+        if p.matte.is_some() {
+            report.warnings.push(format!(
+                "The track matte of “{}” was not carried over.",
+                p.name
+            ));
+        }
 
         // The precomp layer's own transform, kept through a transform layer.
         let identity = p.parent.is_none()
@@ -444,6 +458,9 @@ impl Command for UnprecomposeLayer {
         report.created_layers.extend(holder_id);
         let c = comp_mut(doc, cid)?;
         c.layers.remove(index);
+        // Track mattes, effect mattes and layer references to the removed
+        // precomp layer go with it, as when a layer is deleted.
+        super::effects::clear_layer_refs(&mut c.layers, &[p.id]);
         for l in &mut c.layers {
             if l.parent == Some(p.id) {
                 Arc::make_mut(l).parent = holder_id;

@@ -40,6 +40,7 @@ mod tabs_ui;
 mod theme;
 mod timeline;
 mod tips;
+mod track_matte_ui;
 mod transport;
 mod viewport;
 mod workspace;

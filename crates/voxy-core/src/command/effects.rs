@@ -10,6 +10,7 @@ use crate::effect::{EffectInstance, EffectMatte};
 use crate::id::{CompId, EffectId, LayerId};
 use crate::keyframe::SpatialTangents;
 use crate::layer::{BlendMode, Layer, LayerKind, Transform};
+use crate::matte::TrackMatte;
 use crate::registry::EffectDef;
 use crate::time::Time;
 use crate::value::Value;
@@ -128,8 +129,8 @@ fn renumber(doc: &mut Document, fx: &mut EffectInstance) {
 }
 
 /// After `layers` were copied as a group with new IDs (`map`: old to new),
-/// points their effect mattes and layer references at the copies; links to
-/// layers outside the group are cleared.
+/// points their track mattes, effect mattes and layer references at the
+/// copies; links to layers outside the group are cleared.
 pub(crate) fn remap_layer_refs(
     layers: &mut [Layer],
     map: &std::collections::HashMap<LayerId, LayerId>,
@@ -139,6 +140,9 @@ pub(crate) fn remap_layer_refs(
         other => other.clone(),
     };
     for l in layers {
+        l.matte = l
+            .matte
+            .and_then(|m| map.get(&m.layer).map(|&layer| TrackMatte { layer, ..m }));
         for fx in &mut l.effects {
             fx.matte = fx
                 .matte
@@ -398,14 +402,17 @@ fn clear_refs(
     Ok(count)
 }
 
-/// Clears effect mattes and layer references to `removed` layers in
-/// `layers` (called by every command that deletes layers).
+/// Clears track mattes, effect mattes and layer references to `removed`
+/// layers in `layers` (called by every command that deletes layers).
 pub(crate) fn clear_layer_refs(layers: &mut [Arc<Layer>], removed: &[LayerId]) {
     if removed.is_empty() {
         return;
     }
     let gone = |id: LayerId| removed.contains(&id);
     for l in layers.iter_mut() {
+        if l.matte.is_some_and(|m| gone(m.layer)) {
+            Arc::make_mut(l).matte = None;
+        }
         let refers = l.effects.iter().any(|fx| {
             fx.matte.is_some_and(|m| gone(m.layer))
                 || fx.params.iter().any(|p| match p.animation() {
