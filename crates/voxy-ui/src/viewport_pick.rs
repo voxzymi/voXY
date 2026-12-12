@@ -129,11 +129,15 @@ mod tests {
 
     /// A test-only command: the document model has no lock or parent command
     /// yet, so the tests set those flags through the command system anyway.
+    #[derive(Debug, Clone, Copy)]
+    struct ParentChange(Option<LayerId>);
+
     #[derive(Debug)]
     struct Flag {
         layer: LayerId,
         locked: Option<bool>,
-        parent: Option<Option<LayerId>>,
+        /// `Some(p)` sets the parent to `p` (which may be `None`).
+        parent: Option<ParentChange>,
     }
 
     impl Command for Flag {
@@ -148,7 +152,7 @@ mod tests {
                 l.flags.locked = v;
             }
             if let Some(p) = self.parent {
-                l.parent = p;
+                l.parent = p.0;
             }
             Ok(())
         }
@@ -326,7 +330,7 @@ mod tests {
         s.execute(Flag {
             layer: child,
             locked: None,
-            parent: Some(Some(parent)),
+            parent: Some(ParentChange(Some(parent))),
         });
         let pos = prop(&s, parent, |l| l.transform.position.id);
         s.execute(SetProperty {
