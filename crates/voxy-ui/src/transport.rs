@@ -4,9 +4,9 @@
 //! never touch audio hardware). While playing, each UI frame asks the clock
 //! what is audible and the frame scheduler which video frame belongs to
 //! it; the playhead jumps to that frame. Scrubbing while playing seeks the
-//! audio. Playback loops at the end of the composition.
+//! audio. Playback loops over the work area (the whole composition when none is set).
 
-use voxy_core::{FrameRate, Time};
+use voxy_core::{FrameRate, Time, WorkArea};
 use voxy_media::playback::{AudioEngine, OutputChoice};
 use voxy_media::sync::{FrameScheduler, Present};
 
@@ -69,7 +69,7 @@ impl Transport {
 
     /// Advances the playhead from the clock. Call once per UI frame with the
     /// current playhead; returns the new one while playing.
-    pub fn tick(&mut self, playhead: Time, duration: Time, rate: FrameRate) -> Option<Time> {
+    pub fn tick(&mut self, playhead: Time, range: WorkArea, rate: FrameRate) -> Option<Time> {
         if !self.is_playing() {
             return None;
         }
@@ -81,10 +81,10 @@ impl Transport {
         }
         let engine = self.engine.as_mut()?;
         let clock = engine.clock().time();
-        if clock >= duration && duration > Time::ZERO {
-            // Loop.
-            self.play(Time::ZERO, rate);
-            return Some(Time::ZERO);
+        if clock >= range.end && range.end > Time::ZERO {
+            // Loop over the work area.
+            self.play(range.start, rate);
+            return Some(range.start);
         }
         let scheduler = self
             .scheduler

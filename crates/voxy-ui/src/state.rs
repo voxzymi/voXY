@@ -111,6 +111,8 @@ pub struct EditorState {
     pub timeline: crate::timeline::TimelineView,
     pub graph: crate::graph_editor::GraphView,
     pub transport: crate::transport::Transport,
+    /// Timeline navigation view state: shuttle, time field, work-area drag.
+    pub nav: crate::timeline_nav::NavState,
     pub project: ProjectState,
     pub keymap: Keymap,
     pub dialogs: Box<dyn Dialogs>,
@@ -204,6 +206,7 @@ impl EditorState {
             timeline: crate::timeline::TimelineView::default(),
             graph: crate::graph_editor::GraphView::default(),
             transport: crate::transport::Transport::default(),
+            nav: crate::timeline_nav::NavState::default(),
             project: ProjectState::default(),
             keymap: Keymap::default(),
             dialogs: Box::new(NativeDialogs),
@@ -659,6 +662,10 @@ impl EditorState {
 
     /// Starts or stops playback from the playhead.
     pub fn toggle_playback(&mut self) {
+        // A running J/K/L shuttle stops first (Space is play/pause).
+        if self.shuttle_stop() {
+            return;
+        }
         let rate = self.frame_rate();
         if let Some(t) = self.transport.toggle(self.time, rate) {
             self.time = t;
@@ -1992,6 +1999,19 @@ impl EditorState {
             Action::TransportStart => self.time = Time::ZERO,
             Action::TransportStepForward => self.step_frames(1),
             Action::TransportStepBack => self.step_frames(-1),
+            Action::TransportEnd
+            | Action::TransportPlayBackward
+            | Action::TransportStop
+            | Action::TransportPlayForward
+            | Action::TimelineGoToLayerIn
+            | Action::TimelineGoToLayerOut
+            | Action::TimelineSlideIn
+            | Action::TimelineSlideOut
+            | Action::TimelineTrimIn
+            | Action::TimelineTrimOut
+            | Action::TimelineWorkAreaStart
+            | Action::TimelineWorkAreaEnd
+            | Action::TimelineWorkAreaReset => self.perform_timeline_nav(action),
             Action::ProjectNewFolder => self.new_folder(),
             Action::ProjectRename => {
                 if let Some(&item) = self.project.selection.items.iter().next() {

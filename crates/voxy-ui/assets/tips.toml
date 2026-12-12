@@ -132,6 +132,14 @@ id = "relink"
 text = "If footage shows as missing, right-click it and choose Relink… Every layer that uses it follows."
 
 [[tip]]
+id = "shuttle-keys"
+text = "{key:transport.play_backward}, {key:transport.stop} and {key:transport.play_forward} play backward, stop and play forward. Press the same direction again to go faster."
+
+[[tip]]
+id = "work-area"
+text = "Press {key:timeline.work_area_start} and {key:timeline.work_area_end} to set the work area to the playhead. Playback loops over it; drag its bar along the top of the ruler to change it."
+
+[[tip]]
 id = "reveal-source"
 text = "Select a layer and use {action:reveal.source_in_project} to find its footage in the Project panel."
 

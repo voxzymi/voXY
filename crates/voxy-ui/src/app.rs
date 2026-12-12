@@ -415,6 +415,11 @@ impl VoxyApp {
                 self.item(ui, Action::FileImport);
                 ui.separator();
                 self.item(ui, Action::LayerDelete);
+                ui.menu_button("Time", |ui| {
+                    for action in crate::timeline_nav::LAYER_TIME_MENU {
+                        self.item(ui, action);
+                    }
+                });
                 ui.separator();
                 self.item(ui, Action::RevealSourceInProject);
                 self.item(ui, Action::RevealInFileManager);
@@ -451,6 +456,11 @@ impl VoxyApp {
             ui.menu_button("Composition", |ui| {
                 self.item(ui, Action::CompositionSettings);
                 self.item(ui, Action::CompositionGoToParent);
+                ui.menu_button("Playback and Work Area", |ui| {
+                    for action in crate::timeline_nav::PLAYBACK_MENU {
+                        self.item(ui, action);
+                    }
+                });
                 ui.separator();
                 crate::project_panel::reveal_in_composition_menu(ui, &mut self.state);
                 ui.separator();
@@ -790,9 +800,15 @@ impl eframe::App for VoxyApp {
             && let Some(t) =
                 self.state
                     .transport
-                    .tick(self.state.time, comp.duration, comp.frame_rate)
+                    .tick(self.state.time, comp.work_range(), comp.frame_rate)
         {
             self.state.time = t;
+        }
+        // J/K/L shuttle at speeds other than 1x moves the playhead itself.
+        self.state
+            .shuttle_tick(f64::from(ctx.input(|i| i.stable_dt)));
+        if self.state.nav.shuttle.is_running() {
+            ctx.request_repaint();
         }
         if self.state.transport.is_playing() {
             ctx.request_repaint();

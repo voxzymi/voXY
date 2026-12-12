@@ -39,6 +39,7 @@ mod state;
 mod tabs_ui;
 mod theme;
 mod timeline;
+mod timeline_nav;
 mod tips;
 mod transport;
 mod viewport;
