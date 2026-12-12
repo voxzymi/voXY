@@ -5,6 +5,7 @@ mod actions;
 mod app;
 #[cfg(test)]
 mod audit;
+mod backdrop;
 mod clipboard;
 mod comp_dialog;
 mod comp_draft;
@@ -42,6 +43,7 @@ mod timeline;
 mod tips;
 mod transport;
 mod viewport;
+mod viewport_pick;
 mod workspace;
 
 use std::path::PathBuf;

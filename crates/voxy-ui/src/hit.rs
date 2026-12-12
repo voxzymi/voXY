@@ -15,11 +15,36 @@ pub struct Pick {
 
 /// The topmost layer at composition-pixel `point` in `comp` at `time`, with
 /// its outline, or `None` if the point hits no layer (or falls on a layer
-/// with no pixels, like an adjustment layer).
+/// with no pixels, like an adjustment layer). Hidden layers and layers
+/// outside their time span are never evaluated, so they are never hit.
 pub fn pick(doc: &Document, comp: CompId, time: Time, point: DVec2) -> Option<Pick> {
+    pick_where(doc, comp, time, point, |_| true)
+}
+
+/// Like [`pick`], for clicking in the viewport: a locked layer cannot be
+/// selected there, so the click passes through it to the layer below.
+pub fn pick_selectable(doc: &Document, comp: CompId, time: Time, point: DVec2) -> Option<Pick> {
+    pick_where(doc, comp, time, point, |id| {
+        doc.comp(comp)
+            .and_then(|c| c.layer(id))
+            .is_some_and(|l| !l.flags.locked)
+    })
+}
+
+/// The topmost layer under `point` among those `allow` accepts.
+fn pick_where(
+    doc: &Document,
+    comp: CompId,
+    time: Time,
+    point: DVec2,
+    allow: impl Fn(LayerId) -> bool,
+) -> Option<Pick> {
     let eval = voxy_core::evaluate(doc, comp, time)?;
     // `layers` is bottom-first; the topmost hit wins, so walk it in reverse.
     eval.layers.iter().rev().find_map(|l| {
+        if !allow(l.id) {
+            return None;
+        }
         let size = content_size(&l.content)?;
         let local = l.world.inverse().transform_point2(point);
         let inside = local.x >= 0.0 && local.y >= 0.0 && local.x <= size.x && local.y <= size.y;

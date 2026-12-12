@@ -943,5 +943,40 @@ What landed in `voxy-core`, and where it refines the design above.
   with a speed that is not zero; otherwise the parent keeps its own time.
   (Only one tab is visible at a time, so "scrubbing the parent drives the
   child" is the entry mapping the tab already does when navigating in.)
-- **Not yet** (tracked in `deferred.md`): the parent backdrop (§7.5) and
-  viewport double-click (needs hit testing).
+- **Parent backdrop (§7.5) and viewport picking: built in G3** (see
+  "Implementation notes (G3)" below).
+
+## Implementation notes (G3, viewport picking and parent backdrop)
+
+- **Click** (`viewport_pick.rs`): a primary click on the viewport frame selects
+  the topmost layer under the pointer through `hit::pick_selectable`, which is
+  `hit::pick` that skips locked layers (the click passes through to the one
+  below). Hidden layers and layers outside their time span are not evaluated, so
+  they are never hit; adjustment layers have no pixels. The test is the layer's
+  rectangle through its full world transform (scale, rotation, parenting), not
+  its alpha. A click on empty canvas, or outside the composition, clears the
+  selection. Selection is the single-layer selection the timeline uses and is
+  not a document change; the timeline scrolls to the picked row. Shift and Ctrl
+  change nothing for a single click (there is no multi-select).
+- **Double-click** calls the timeline's `open_precomp_layer(layer, shift)`, so
+  the "Precomp double-click" preference and Shift behave exactly as in the
+  timeline. Any other layer type just gets selected (§7.1: other layer types
+  keep their behaviour). Alt-cycling through overlapping layers is not built:
+  the docs do not ask for it.
+- **Precedence** (first match wins): a panel drag in progress (effects, project
+  items) only drops, never clicks; widgets added over the frame after the click
+  area (the before/after divider, effect point handles) take the pointer
+  where they overlap it; then the primary button selects; other buttons do
+  nothing. The viewport has no pan or zoom, so nothing competes for those.
+- **Parent backdrop** (`backdrop.rs`): a per-tab checkbox next to "Link
+  playhead" (off by default, not saved), available in a tab entered through a
+  precomp layer. On: the parent composition is rendered into its own viewport
+  target (`Slot::Parent`) at the parent time `nav_time::parent_time_of` gives
+  for the child's playhead (clamped into the layer's span), drawn as a quad
+  behind the child's frame at 30% opacity, placed by the inverse of the
+  layer's world transform, with the child's bounds outlined. The view is fitted
+  around both so the backdrop shows; drops and picking use the child's rect, so
+  they stay correct. No project data is stored and export never sees it. Where
+  the mapping cannot be inverted (remap, loop, speed 0), the layer is hidden or
+  scaled to nothing, the backdrop is simply not drawn and the checkbox tooltip
+  says why.

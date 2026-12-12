@@ -47,6 +47,9 @@ pub struct CompTab {
     /// the parent's playhead to the time that shows what the child's playhead
     /// shows, when the mapping can be inverted. Off by default; per tab.
     pub link_playhead: bool,
+    /// "Parent backdrop" (design §7.5): the parent composition behind the
+    /// child's frame in the viewport. Off by default; per tab; not saved.
+    pub backdrop: bool,
 }
 
 impl CompTab {
@@ -59,6 +62,7 @@ impl CompTab {
             trail: Vec::new(),
             saved: TabView::default(),
             link_playhead: false,
+            backdrop: false,
         }
     }
 
@@ -120,6 +124,7 @@ impl Workspace {
                     ..TabView::default()
                 },
                 link_playhead: false,
+                backdrop: false,
             });
         }
         w.active = active

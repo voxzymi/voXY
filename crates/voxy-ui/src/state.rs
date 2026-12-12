@@ -480,7 +480,7 @@ impl EditorState {
 
     /// The precomp layers the active tab came in through, innermost first,
     /// each with the composition it sits in: `(layer, parent comp)`.
-    fn entry_layers(&self) -> Vec<(LayerId, CompId)> {
+    pub(crate) fn entry_layers(&self) -> Vec<(LayerId, CompId)> {
         let Some(tab) = self
             .workspace
             .active
