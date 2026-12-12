@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use voxy_core::{Document, EffectTypeId, Time};
 
 use crate::Thumb;
-use crate::disk::DiskCache;
+use crate::disk::{CacheUsage, DiskCache};
 use crate::key::{FileStamp, KeyContext, PluginStamp, ThumbKey, ThumbSource, ThumbSpec, thumb_key};
 use crate::memory::ByteLru;
 
@@ -104,9 +104,9 @@ pub trait ThumbRenderer: Send + Sync {
     }
 }
 
-/// Service settings (the `[thumbnails]` preferences of §12 map onto these
-/// in T7).
-#[derive(Debug, Clone)]
+/// Service settings. The `[thumbnails]` preferences of §12 convert into
+/// these with [`crate::settings::ThumbSettings::to_prefs`].
+#[derive(Debug, Clone, PartialEq)]
 pub struct ThumbPrefs {
     pub enabled: bool,
     /// Memory cache bound in bytes of RGBA pixels.
@@ -125,6 +125,13 @@ pub struct ThumbPrefs {
     pub debounce: Duration,
     /// Media files are checked for changes at most this often.
     pub restat: Duration,
+    /// Hover scrub on video and composition tiles. Read by the Project
+    /// panel glue, not by the service.
+    pub hover_scrub: bool,
+    /// Render OpenFX effects in thumbnails. Read by the glue that hands the
+    /// renderer its OpenFX runtime (`GpuThumbRenderer::set_external`); when
+    /// off it passes `None`.
+    pub include_openfx: bool,
 }
 
 impl Default for ThumbPrefs {
@@ -138,6 +145,8 @@ impl Default for ThumbPrefs {
             queue_limit: 256,
             debounce: Duration::from_millis(300),
             restat: Duration::from_secs(10),
+            hover_scrub: true,
+            include_openfx: true,
         }
     }
 }
@@ -719,6 +728,70 @@ impl ThumbService {
             && let Some(key) = f.key
         {
             lock(&self.shared.negative).remove(&key);
+        }
+    }
+
+    /// Empties both caches: the memory LRU and the thumbnail files on disk
+    /// (the folder is cleared even when the disk cache is off or was never
+    /// opened this session). Queued and running jobs are cancelled, what was
+    /// on screen is forgotten (the next [`want`](Self::want) makes it again)
+    /// and the counters start from zero. Returns the files and bytes removed
+    /// from disk. Meant for the Settings dialog, not for every frame.
+    pub fn clear(&mut self) -> std::io::Result<CacheUsage> {
+        {
+            let mut q = lock(&self.shared.queue);
+            for job in q.jobs.drain(..) {
+                job.cancel.cancel();
+            }
+        }
+        for slot in self.slots.values() {
+            if let Some(inf) = &slot.inflight {
+                inf.cancel.cancel();
+            }
+        }
+        self.slots.clear();
+        self.ready.clear();
+        lock(&self.shared.results).clear();
+        lock(&self.shared.memory).clear();
+        lock(&self.shared.negative).clear();
+        lock(&self.shared.stamps).clear();
+        let c = &self.shared.counters;
+        for a in [
+            &c.renders,
+            &c.memory_hits,
+            &c.disk_hits,
+            &c.cancelled,
+            &c.failed,
+            &c.dropped,
+        ] {
+            a.store(0, Ordering::Relaxed);
+        }
+        match self.shared.disk.get() {
+            Some(Some(disk)) => lock(disk).clear(),
+            _ => match &self.prefs.cache_dir {
+                Some(dir) => crate::disk::clear_dir(dir),
+                None => Ok(CacheUsage::default()),
+            },
+        }
+    }
+
+    /// What the thumbnail files on disk take: from the open cache when there
+    /// is one, else by scanning the folder (so call it when a dialog opens,
+    /// not every frame).
+    pub fn disk_usage(&self) -> CacheUsage {
+        match self.shared.disk.get() {
+            Some(Some(disk)) => {
+                let d = lock(disk);
+                CacheUsage {
+                    files: d.len() as u64,
+                    bytes: d.used(),
+                }
+            }
+            _ => self
+                .prefs
+                .cache_dir
+                .as_deref()
+                .map_or_default(crate::disk::scan_usage),
         }
     }
 

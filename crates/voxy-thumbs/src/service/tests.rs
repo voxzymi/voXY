@@ -493,3 +493,118 @@ fn disabled_service_does_nothing() {
     assert_eq!(s.queued(), 0);
     assert!(s.threads.is_empty());
 }
+
+#[test]
+fn disabled_thumbnails_produce_no_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(Fake::default());
+    let mut s = service(
+        &fake,
+        ThumbPrefs {
+            enabled: false,
+            cache_dir: Some(dir.path().to_path_buf()),
+            workers: 2,
+            ..ThumbPrefs::default()
+        },
+    );
+    let (doc, ids) = doc(3);
+    let specs: Vec<ThumbSpec> = ids.iter().map(|id| spec(*id)).collect();
+    s.want(view(&doc, 1), &visible(&specs));
+    assert_eq!(s.queued(), 0);
+    assert_eq!(s.process_queued(), 0);
+    assert_eq!(s.poll(8).len(), 0);
+    assert!(matches!(s.get(&specs[0]), ThumbState::Pending));
+    assert_eq!(s.threads.len(), 0, "no worker threads start");
+    assert_eq!(fake.renders(), Vec::<ThumbSpec>::new());
+    assert_eq!(s.stats(), ServiceStats::default());
+    assert!(s.disk_used().is_none(), "the disk cache is never opened");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn clear_empties_memory_and_disk_and_resets_stats() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(Fake::default());
+    let mut s = service(
+        &fake,
+        ThumbPrefs {
+            cache_dir: Some(dir.path().to_path_buf()),
+            ..prefs(0)
+        },
+    );
+    let (doc, ids) = doc(3);
+    let specs: Vec<ThumbSpec> = ids.iter().map(|id| spec(*id)).collect();
+    s.want(view(&doc, 1), &visible(&specs));
+    s.process_queued();
+    s.poll(8);
+    assert_eq!(s.stats().renders, 3);
+    assert!(s.memory_used() > 0);
+    let on_disk = s.disk_usage();
+    assert_eq!(on_disk.files, 3);
+    assert_eq!(crate::disk::scan_usage(dir.path()), on_disk);
+    assert!(matches!(s.get(&specs[0]), ThumbState::Ready(_)));
+
+    // One more request waits in the queue when Clear is pressed.
+    let t0 = Instant::now();
+    s.want_at(t0, view(&doc, 2), &visible(&specs));
+    s.want_at(t0 + Duration::from_secs(1), view(&doc, 2), &visible(&specs));
+    assert!(s.queued() > 0);
+
+    let removed = s.clear().unwrap();
+    assert_eq!(removed, on_disk);
+    assert_eq!(s.queued(), 0);
+    assert_eq!(s.memory_used(), 0);
+    assert_eq!(s.disk_used(), Some(0));
+    assert_eq!(s.disk_usage(), CacheUsage::default());
+    assert_eq!(crate::disk::scan_usage(dir.path()), CacheUsage::default());
+    assert_eq!(s.stats(), ServiceStats::default());
+    assert_eq!(s.poll(8).len(), 0);
+    assert!(matches!(s.get(&specs[0]), ThumbState::Pending));
+
+    // Everything is made again, from scratch (no memory or disk hit).
+    s.want(view(&doc, 2), &visible(&specs));
+    s.process_queued();
+    s.poll(8);
+    let st = s.stats();
+    assert_eq!((st.renders, st.memory_hits, st.disk_hits), (3, 0, 0));
+    assert!(matches!(s.get(&specs[1]), ThumbState::Ready(_)));
+    assert_eq!(s.disk_usage().files, 3);
+}
+
+#[test]
+fn clear_works_before_the_disk_cache_was_opened_and_with_the_disk_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let (doc, ids) = doc(2);
+    let specs: Vec<ThumbSpec> = ids.iter().map(|id| spec(*id)).collect();
+    // A first session leaves files behind.
+    {
+        let fake = Arc::new(Fake::default());
+        let mut s = service(
+            &fake,
+            ThumbPrefs {
+                cache_dir: Some(dir.path().to_path_buf()),
+                ..prefs(0)
+            },
+        );
+        s.want(view(&doc, 1), &visible(&specs));
+        s.process_queued();
+    }
+    assert_eq!(crate::disk::scan_usage(dir.path()).files, 2);
+    // A second session has not touched the disk yet, and has it switched off.
+    let fake = Arc::new(Fake::default());
+    let mut s = service(
+        &fake,
+        ThumbPrefs {
+            cache_dir: Some(dir.path().to_path_buf()),
+            disk_bytes: 0,
+            ..prefs(0)
+        },
+    );
+    assert!(s.disk_used().is_none());
+    assert_eq!(s.disk_usage().files, 2, "counted from the folder");
+    assert_eq!(s.clear().unwrap().files, 2);
+    assert_eq!(crate::disk::scan_usage(dir.path()).files, 0);
+    // No cache folder at all is fine.
+    let mut none = service(&fake, prefs(0));
+    assert_eq!(none.clear().unwrap(), CacheUsage::default());
+}

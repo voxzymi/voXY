@@ -14,6 +14,7 @@
 //! - [`memory`]: byte-bounded LRU.
 //! - [`disk`]: bounded on-disk PNG cache in the OS cache folder.
 //! - [`service`]: requests, priorities, cancellation and workers.
+//! - [`settings`]: the `[thumbnails]` preferences and their limits.
 //! - [`gpu`]: the renderer, through `voxy_render::render_frame`.
 //! - `video` (feature `video`): the service's own video decoders.
 
@@ -23,10 +24,13 @@ pub mod gpu;
 pub mod key;
 pub mod memory;
 pub mod service;
+pub mod settings;
 #[cfg(feature = "video")]
 pub mod video;
 
-pub use disk::{CacheOs, DiskCache, cache_dir_with, default_cache_dir};
+pub use disk::{
+    CacheOs, CacheUsage, DiskCache, cache_dir_with, clear_dir, default_cache_dir, scan_usage,
+};
 pub use gpu::{GpuThumbRenderer, NoThumbVideo, ThumbVideo};
 pub use key::{
     FileStamp, KeyContext, KeyError, PluginStamp, SizeBucket, ThumbKey, ThumbSource, ThumbSpec,
@@ -37,6 +41,7 @@ pub use service::{
     CancelToken, DocView, Priority, RenderFailure, RenderRequest, Rendered, ServiceStats,
     ThumbPrefs, ThumbRenderer, ThumbService, ThumbState,
 };
+pub use settings::ThumbSettings;
 
 /// A finished thumbnail: 8-bit sRGB RGBA, straight alpha, rows top to
 /// bottom with no padding.

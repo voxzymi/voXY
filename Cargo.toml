@@ -18,6 +18,7 @@ voxy-core = { path = "crates/voxy-core" }
 voxy-vector = { path = "crates/voxy-vector" }
 voxy-render = { path = "crates/voxy-render" }
 voxy-media = { path = "crates/voxy-media" }
+voxy-thumbs = { path = "crates/voxy-thumbs" }
 voxy-ofx-sys = { path = "crates/voxy-ofx-sys" }
 voxy-ofx-host = { path = "crates/voxy-ofx-host" }
 voxy-am-compat = { path = "crates/voxy-am-compat" }

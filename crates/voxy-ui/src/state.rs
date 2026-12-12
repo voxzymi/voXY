@@ -125,6 +125,10 @@ pub struct EditorState {
     /// The Keyboard Shortcuts dialog, while it is open.
     pub shortcut_editor: Option<crate::shortcut_editor::Editor>,
     pub settings: Option<crate::settings::Settings>,
+    /// The thumbnail service, once the Project panel glue (C1 T5) has made
+    /// one. Settings > Thumbnails clears its caches; with `None` it clears
+    /// the files on disk only.
+    pub thumbs: Option<voxy_thumbs::ThumbService>,
     /// The live dock layout text, kept up to date by the app so it is saved
     /// into the project's `ui_state` (per-project layout, design §6).
     pub current_layout: Option<String>,
@@ -213,6 +217,7 @@ impl EditorState {
             tip: None,
             shortcut_editor: None,
             settings: None,
+            thumbs: None,
             current_layout: None,
             pending_layout: None,
             prefs: Preferences::default(),
