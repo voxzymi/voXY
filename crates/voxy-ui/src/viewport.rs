@@ -118,6 +118,20 @@ impl ViewportRenderer {
         self.compositor.set_external(Some(runtime));
     }
 
+    /// The device and queue an export renders on: the viewport's own, so
+    /// export and preview use the same adapter. The export builds its own
+    /// compositor, so nothing the viewport caches reaches it.
+    pub fn export_gpu(&self, state: &crate::state::EditorState) -> voxy_export::ExportGpu {
+        voxy_export::ExportGpu {
+            device: self.render_state.device.clone(),
+            queue: self.render_state.queue.clone(),
+            external: state
+                .ofx
+                .clone()
+                .map(|rt| rt as Arc<dyn voxy_core::external::ExternalEffects>),
+        }
+    }
+
     /// The GPU's largest texture side in pixels.
     pub fn max_texture_dimension(&self) -> u32 {
         self.render_state.device.limits().max_texture_dimension_2d

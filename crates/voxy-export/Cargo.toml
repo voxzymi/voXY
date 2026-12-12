@@ -1,0 +1,24 @@
+[package]
+name = "voxy-export"
+description = "voXY export: renders compositions frame by frame through the compositor and writes files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+voxy-core.workspace = true
+voxy-render.workspace = true
+# Video layers are decoded with `VideoStream::frame_blocking` (FFmpeg).
+voxy-media.workspace = true
+image.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

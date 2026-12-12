@@ -330,6 +330,7 @@ impl VoxyApp {
         if self.state.shortcut_editor.is_some()
             || self.state.settings.is_some()
             || self.workspace_prompt.is_some()
+            || self.state.export.is_some()
         {
             return;
         }
@@ -388,6 +389,8 @@ impl VoxyApp {
                 ui.separator();
                 self.item(ui, Action::FileSave);
                 self.item(ui, Action::FileSaveAs);
+                ui.separator();
+                self.item(ui, Action::FileExport);
                 ui.separator();
                 self.item(ui, Action::FileQuit);
             });
@@ -648,6 +651,10 @@ impl VoxyApp {
         crate::footage::show_prompt(ctx, &mut self.state);
         crate::shortcut_editor::show(ctx, &mut self.state);
         crate::settings::show(ctx, &mut self.state);
+        if self.state.export.is_some() {
+            let gpu = self.viewport.as_ref().map(|v| v.export_gpu(&self.state));
+            crate::export_dialog::show(ctx, &mut self.state, gpu);
+        }
         self.workspace_prompt(ctx);
         if let Some(action) = self.pending {
             let name = self.state.display_name();
