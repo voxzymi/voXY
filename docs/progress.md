@@ -1191,6 +1191,73 @@ PR (not merged).
 - Unifying the bespoke-painted accents (the `const ACCENT` call sites) so the
   accent preference recolours the whole interface, not just the egui visuals.
 
+## C2: Effects & Presets browsing (done, this branch)
+
+Branch `claude/c2-effects-browsing`, from `origin/main` (the panel and the
+registry are on `main`; PR #11 only touches the Project panel, so this PR is
+not stacked on it). Task C2 of `docs/ORCHESTRATION.md`.
+
+- **Shared search index** (`voxy-core/src/search.rs`, UI-free, no GPU/FFmpeg):
+  `SearchIndex::new(Vec<SearchEntry>)`, `search(query, Mode)` / `find(query,
+  Mode)` return ranked hits. Every word must match; scores rank name (exact,
+  prefix, word start, substring) above keywords, then category, then
+  description; ties by shorter name, name, ID. `Mode::Fuzzy` adds
+  letters-in-order matching in the name (for the FX Console, C3, and the
+  command palette, C4); the panel uses `Mode::Substring`. A blank query lists
+  everything by name. The registry feeds it: `EffectDef::search_entry()`,
+  `EffectRegistry::search_index()`, and `registry::builtin_keywords` (a test
+  requires keywords for every built-in; OpenFX plugins contribute their
+  identifier and group-path parts). `EffectsPanel::index()` caches one index
+  per registry for C3/C4 to share.
+- **Preferences** `[effects] favorites / recents` (`EffectsPrefs` in
+  `voxy-ui/src/prefs.rs`): effect type IDs, recents newest first and capped at
+  12, repeats and blanks dropped on load, one bad entry costs only itself. An
+  additive section, so the preferences schema version is **not** bumped (an
+  older build keeps the section as unknown keys). Not in the project file, so
+  no project-format change. Recording a use or toggling a star saves at once
+  and is never an undo step; applying the effect itself still goes through
+  `AddEffect` as before.
+- **Panel** (`effects_browse.rs` builds the data, `effects_panel.rs` draws it):
+  Favorites and Recently used on top, then Presets, then the category tree
+  (built-ins in their order, plugin group paths like `Filter/Color` nested,
+  a plugin group named like a built-in category shares its folder); while a
+  search is active, one ranked list with the folder shown after each name.
+  Star toggle on every row (painted, original) and in the context menu.
+  Description on hover, plus the apply hint. **Greyed rows**: a blocklisted
+  plugin (reason from the runtime, with the Retry hint), a favourite or
+  recent whose effect is not installed, and an "Unavailable plugins" group
+  for bundles that failed at start-up (`ofx_problems`), each with the reason
+  on hover and beside it. Greyed effects cannot be double-click applied or
+  dragged (the status bar shows the reason); previously a blocked effect
+  could be applied and passed images through, which is no longer offered from
+  the panel (an existing instance in a project is unchanged).
+- **Tests** (headless): search ranking and matching (name / category /
+  keywords / description, case, multi-word, fuzzy, non-ASCII, ties) and the
+  registry feed (`voxy-core`); recents order and cap, favourites toggle and
+  save/load without a version bump, tidy-on-load (`prefs`); tree shape,
+  ranked results, favourites/recents, blocked and failed-plugin reasons,
+  missing favourites, preset filtering (`effects_browse`); recents recorded
+  on apply and untouched by undo, favourite toggles save to disk and never
+  change the document revision, every section draws headless, the index is
+  reused until the registry changes (`effects_panel`).
+- **Not verified here** (no display): how the rows, stars, folder icons and
+  greyed text look and feel, hover tooltip placement, double-click vs star
+  click on small rows. The owner should eyeball the Effects & Presets panel
+  with a few favourites, a blocked plugin and a failed bundle.
+
+### Found along the way (C2)
+
+- `cargo clippy -D warnings` on main (Rust 1.100) fails on `map_unwrap_or` at
+  `voxy-core/src/command/precomp.rs:150` and `voxy-core/src/registry.rs`
+  (existing `resolve_effect` code) and more; PR #12 fixes those. Run here with
+  `-A clippy::map_unwrap_or`.
+- `voxy-ui/src/tabs_ui.rs:116` trips `clippy::needless_range_loop` on Rust
+  1.100 (not touched by C2; run with `-A clippy::needless_range_loop`).
+- The OpenFX start-up problems (`ofx_problems`) are keyed by bundle path, not
+  effect type, so a failed bundle cannot be matched to a favourite of its
+  effect; such a favourite shows as "Not installed, or its plugin did not
+  load".
+
 ## Next, in order (UX overhaul)
 
 1. **U-E — preferences foundation** — **complete** (see the U-E section above;

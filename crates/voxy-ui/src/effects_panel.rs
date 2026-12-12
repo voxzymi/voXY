@@ -12,9 +12,11 @@ use egui::{
     Color32, Context, CursorIcon, DragAndDrop, FontId, Pos2, Rect, Sense, Stroke, Ui, vec2,
 };
 use voxy_core::command::AddEffect;
-use voxy_core::registry::{Category, EffectDef};
-use voxy_core::{Layer, LayerId};
+use voxy_core::registry::{Category, EffectDef, EffectRegistry};
+use voxy_core::search::SearchIndex;
+use voxy_core::{EffectTypeId, Layer, LayerId};
 
+use crate::effects_browse::{Entry, Node};
 use crate::state::EditorState;
 use crate::theme::ACCENT;
 
@@ -26,41 +28,48 @@ pub const NO_TARGET: &str = "Select or drop onto a layer";
 #[derive(Debug, Clone, Default)]
 pub struct EffectsPanel {
     pub search: String,
+    /// The search index for the registry it was built from; rebuilt when
+    /// plugins are registered (the registry is replaced by a new `Arc`).
+    index: Option<(Arc<EffectRegistry>, Arc<SearchIndex>)>,
+}
+
+impl EffectsPanel {
+    /// The search index over `registry`, built once per registry. The
+    /// FX Console and the command palette can share it.
+    pub fn index(&mut self, registry: &Arc<EffectRegistry>) -> Arc<SearchIndex> {
+        match &self.index {
+            Some((r, i)) if Arc::ptr_eq(r, registry) => i.clone(),
+            _ => {
+                let i = Arc::new(registry.search_index());
+                self.index = Some((registry.clone(), i.clone()));
+                i
+            }
+        }
+    }
 }
 
 /// What an effect drag carries.
 #[derive(Debug, Clone)]
 pub struct EffectDrag(pub Arc<EffectDef>);
 
-/// Whether `def` matches every word of `search` (case-insensitive, in its
-/// name, category or description).
-pub fn matches(def: &EffectDef, search: &str) -> bool {
-    let hay = format!("{} {} {}", def.name, def.category.label(), def.description).to_lowercase();
-    search
-        .split_whitespace()
-        .all(|w| hay.contains(&w.to_lowercase()))
-}
-
 /// The registry's effects matching `search`, grouped by category (in
-/// category order) and sorted by name.
+/// category order). Within a group the order is the search ranking, or by
+/// name when `search` is blank. (The panel itself draws from
+/// `effects_browse`; this flat view is what the tests pick effects from.)
+#[cfg(test)]
 pub fn listing(state: &EditorState, search: &str) -> Vec<(Category, Vec<Arc<EffectDef>>)> {
+    let index = state.effects.search_index();
     let mut groups: std::collections::BTreeMap<Category, Vec<Arc<EffectDef>>> =
         std::collections::BTreeMap::new();
-    for def in state.effects.latest_all() {
-        if matches(def, search) {
+    for e in index.find(search, voxy_core::search::Mode::Substring) {
+        if let Some(def) = state.effects.latest(&EffectTypeId::new(e.id.as_str())) {
             groups
                 .entry(def.category.clone())
                 .or_default()
                 .push(def.clone());
         }
     }
-    groups
-        .into_iter()
-        .map(|(c, mut defs)| {
-            defs.sort_by(|a, b| a.name.cmp(&b.name));
-            (c, defs)
-        })
-        .collect()
+    groups.into_iter().collect()
 }
 
 /// Whether `def` can apply to `layer`. Every current layer kind takes visual
@@ -116,6 +125,7 @@ pub fn apply_to_layers(state: &mut EditorState, layers: &[LayerId], def: &Arc<Ef
         return;
     }
     state.history.commit();
+    state.note_effect_used(&def.type_id);
     state.selection = targets.last().copied();
     state.info(if done == 1 {
         format!("Added {name}")
@@ -156,111 +166,316 @@ pub fn apply_at(
         })
         .is_some()
     {
+        state.note_effect_used(&def.type_id);
         state.selection = Some(layer);
         state.info(format!("Added {name}"));
     }
 }
 
+/// Draws the panel: a search box, then either the ranked matches or
+/// Favorites, Recently used, Presets and the category tree, and last the
+/// plugins that did not load (greyed, with the reason).
 pub fn show(ui: &mut Ui, state: &mut EditorState) {
     ui.horizontal(|ui| {
         ui.label("Search");
         ui.add(
             egui::TextEdit::singleline(&mut state.effects_panel.search)
-                .hint_text("Name or category")
+                .hint_text("Name, category or keyword")
                 .desired_width(f32::INFINITY),
         );
     });
     ui.separator();
     let search = state.effects_panel.search.clone();
-    let groups = listing(state, &search);
-    let presets: Vec<String> = state
+    let index = state.effects_panel.index(&state.effects);
+    let preset_names: Vec<String> = state
         .effect_presets
         .iter()
-        .filter(|p| {
-            let hay = p.name.to_lowercase();
-            search
-                .split_whitespace()
-                .all(|w| hay.contains(&w.to_lowercase()))
-        })
         .map(|p| p.name.clone())
         .collect();
-    if groups.is_empty() && presets.is_empty() {
+    let list = {
+        let blocked = |t: &EffectTypeId| state.ofx_blocked(t);
+        crate::effects_browse::build(
+            &crate::effects_browse::Source {
+                registry: &state.effects,
+                index: &index,
+                prefs: &state.prefs.effects,
+                blocked: &blocked,
+                presets: &preset_names,
+                problems: &state.ofx_problems,
+            },
+            &search,
+        )
+    };
+    if list.is_empty() {
         ui.weak("No effects or presets match.");
         return;
     }
     egui::ScrollArea::vertical()
         .auto_shrink(false)
         .show(ui, |ui| {
-            if !presets.is_empty() {
-                let id = ui.make_persistent_id("effects-presets");
-                egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
-                    .show_header(ui, |ui| {
-                        preset_icon(ui);
-                        ui.strong("Presets");
-                    })
-                    .body(|ui| {
-                        for name in presets {
-                            let r = ui
-                                .add(egui::Label::new(&name).sense(Sense::click()))
-                                .on_hover_text("Double-click to apply to the selected layer.");
-                            if r.double_clicked() {
-                                state.apply_effect_preset(&name);
-                            }
-                            r.context_menu(|ui| {
-                                if ui.button("Apply to Selected Layer").clicked() {
-                                    state.apply_effect_preset(&name);
-                                    ui.close();
-                                }
-                                if ui.button("Delete Preset").clicked() {
-                                    state.remove_effect_preset(&name);
-                                    ui.close();
-                                }
-                            });
-                        }
-                    });
+            if let Some(results) = &list.results {
+                for e in results {
+                    effect_row(ui, state, e, true);
+                }
+            } else {
+                section(
+                    ui,
+                    "effects-favorites",
+                    "Favorites",
+                    Some(star_glyph),
+                    &list.favorites,
+                    state,
+                );
+                section(
+                    ui,
+                    "effects-recents",
+                    "Recently used",
+                    None,
+                    &list.recents,
+                    state,
+                );
             }
-            for (category, defs) in groups {
-                let id = ui.make_persistent_id(("effects-category", category.label()));
-                egui::collapsing_header::CollapsingState::load_with_default_open(
-                    ui.ctx(),
-                    id,
-                    true,
-                )
-                .show_header(ui, |ui| {
-                    category_icon(ui, &category);
-                    ui.strong(category.label());
-                })
-                .body(|ui| {
-                    for def in defs {
-                        // A blocked OpenFX plugin is listed, marked, with why.
-                        let blocked = state.ofx_blocked(&def.type_id);
-                        let mut text = egui::RichText::new(def.name.as_ref());
-                        if blocked.is_some() {
-                            text = text.color(ui.visuals().error_fg_color);
-                        }
-                        let hint = match &blocked {
-                            Some(why) => format!(
-                                "{}\n\nBlocked: {why}\nIt passes images through until Retry in Effect Controls.",
-                                def.description
-                            ),
-                            None => format!(
-                                "{}\n\nDouble-click to apply to the selected layer, or drag onto a layer.",
-                                def.description
-                            ),
-                        };
-                        let r = ui
-                            .add(egui::Label::new(text).sense(Sense::click_and_drag()))
-                            .on_hover_text(hint);
-                        if r.double_clicked() {
-                            apply_to_selection(state, &def);
-                        }
-                        if r.drag_started() {
-                            DragAndDrop::set_payload(ui.ctx(), EffectDrag(def.clone()));
-                        }
+            preset_section(ui, state, &list.presets);
+            for node in &list.tree {
+                node_section(ui, state, node, &node.name);
+            }
+            failed_section(ui, &list.failed);
+        });
+}
+
+/// A flat collapsible group of effect rows (Favorites, Recently used).
+fn section(
+    ui: &mut Ui,
+    id: &str,
+    title: &str,
+    icon: Option<fn(&mut Ui)>,
+    entries: &[Entry],
+    state: &mut EditorState,
+) {
+    if entries.is_empty() {
+        return;
+    }
+    let id = ui.make_persistent_id(id);
+    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+        .show_header(ui, |ui| {
+            if let Some(icon) = icon {
+                icon(ui);
+            }
+            ui.strong(title);
+        })
+        .body(|ui| {
+            for e in entries {
+                // The same effect can sit in several groups, so each row
+                // needs its own ID scope.
+                ui.push_id((id, &e.id), |ui| effect_row(ui, state, e, false));
+            }
+        });
+}
+
+/// One folder of the category tree, with its sub-folders.
+fn node_section(ui: &mut Ui, state: &mut EditorState, node: &Node, path: &str) {
+    let id = ui.make_persistent_id(("effects-category", path));
+    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+        .show_header(ui, |ui| {
+            category_icon(ui, &category_of(node, path));
+            ui.strong(&node.name);
+        })
+        .body(|ui| {
+            for child in &node.children {
+                node_section(ui, state, child, &format!("{path}/{}", child.name));
+            }
+            for e in &node.entries {
+                ui.push_id((id, &e.id), |ui| effect_row(ui, state, e, false));
+            }
+        });
+}
+
+/// The icon category of a folder: the built-in one with that name, else the
+/// plugin glyph.
+fn category_of(node: &Node, path: &str) -> Category {
+    if path.contains('/') {
+        return Category::Plugin(node.name.as_str().into());
+    }
+    [
+        Category::Blur,
+        Category::Stylize,
+        Category::Color,
+        Category::Keying,
+        Category::Distort,
+        Category::Transition,
+        Category::Generate,
+    ]
+    .into_iter()
+    .find(|c| c.label() == node.name)
+    .unwrap_or_else(|| Category::Plugin(node.name.as_str().into()))
+}
+
+/// The Presets group.
+fn preset_section(ui: &mut Ui, state: &mut EditorState, presets: &[String]) {
+    if presets.is_empty() {
+        return;
+    }
+    let id = ui.make_persistent_id("effects-presets");
+    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+        .show_header(ui, |ui| {
+            preset_icon(ui);
+            ui.strong("Presets");
+        })
+        .body(|ui| {
+            for name in presets {
+                let r = ui
+                    .add(egui::Label::new(name).sense(Sense::click()))
+                    .on_hover_text("Double-click to apply to the selected layer.");
+                if r.double_clicked() {
+                    state.apply_effect_preset(name);
+                }
+                r.context_menu(|ui| {
+                    if ui.button("Apply to Selected Layer").clicked() {
+                        state.apply_effect_preset(name);
+                        ui.close();
+                    }
+                    if ui.button("Delete Preset").clicked() {
+                        state.remove_effect_preset(name);
+                        ui.close();
                     }
                 });
             }
         });
+}
+
+/// Plugins that did not load: greyed, the reason on hover and beside them.
+fn failed_section(ui: &mut Ui, failed: &[crate::effects_browse::Failed]) {
+    if failed.is_empty() {
+        return;
+    }
+    let id = ui.make_persistent_id("effects-failed");
+    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+        .show_header(ui, |ui| {
+            category_icon(ui, &Category::Plugin("".into()));
+            ui.strong("Unavailable plugins");
+        })
+        .body(|ui| {
+            for f in failed {
+                ui.add(egui::Label::new(egui::RichText::new(&f.what).weak()).selectable(false))
+                    .on_hover_text(format!("Could not load: {}", f.why));
+                ui.indent(("effects-failed-why", &f.what), |ui| {
+                    ui.weak(&f.why);
+                });
+            }
+        });
+}
+
+/// One effect: a favourite star, then its name. Greyed (and not draggable
+/// or applicable) when it is unavailable, with the reason on hover. With
+/// `show_category`, the folder it sits in is shown after the name.
+fn effect_row(ui: &mut Ui, state: &mut EditorState, e: &Entry, show_category: bool) {
+    ui.horizontal(|ui| {
+        if star_button(ui, e.favorite).clicked() {
+            state.toggle_effect_favorite(&e.id);
+        }
+        let mut text = egui::RichText::new(&e.name);
+        if e.unavailable.is_some() {
+            text = text.color(ui.visuals().weak_text_color());
+        }
+        let sense = if e.def.is_some() && e.unavailable.is_none() {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        };
+        let mut r = ui.add(egui::Label::new(text).selectable(false).sense(sense));
+        if show_category && !e.category.is_empty() {
+            ui.weak(&e.category);
+        }
+        let hint = match (&e.unavailable, &e.def) {
+            (Some(why), Some(_)) => format!("{}\n\n{why}", e.description),
+            (Some(why), None) => format!("{}\n\n{why}", e.name),
+            (None, _) => format!(
+                "{}\n\nDouble-click to apply to the selected layer, or drag onto a layer.",
+                e.description
+            ),
+        };
+        r = r.on_hover_text(hint);
+        let applicable = e.unavailable.is_none();
+        if r.double_clicked() {
+            match (&e.def, &e.unavailable) {
+                (Some(def), None) => apply_to_selection(state, def),
+                (_, Some(why)) => state.info(why.clone()),
+                (None, None) => {}
+            }
+        }
+        if applicable
+            && r.drag_started()
+            && let Some(def) = &e.def
+        {
+            DragAndDrop::set_payload(ui.ctx(), EffectDrag(def.clone()));
+        }
+        r.context_menu(|ui| {
+            if let Some(def) = e.def.as_ref().filter(|_| applicable)
+                && ui.button("Apply to Selected Layer").clicked()
+            {
+                apply_to_selection(state, def);
+                ui.close();
+            }
+            let label = if e.favorite {
+                "Remove from Favorites"
+            } else {
+                "Add to Favorites"
+            };
+            if ui.button(label).clicked() {
+                state.toggle_effect_favorite(&e.id);
+                ui.close();
+            }
+        });
+    });
+}
+
+/// The favourite toggle: a painted star, filled in the accent colour when
+/// on.
+fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
+    let size = ui.spacing().interact_size.y * 0.8;
+    let (rect, r) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let hot = r.hovered();
+    let p = ui.painter_at(rect);
+    let c = rect.center();
+    let radius = size * 0.42;
+    let pts: Vec<Pos2> = (0..10)
+        .map(|i| {
+            let a = std::f32::consts::TAU * i as f32 / 10.0 - std::f32::consts::FRAC_PI_2;
+            let rr = if i % 2 == 0 { radius } else { radius * 0.45 };
+            c + vec2(a.cos(), a.sin()) * rr
+        })
+        .collect();
+    let ink = if on || hot {
+        ACCENT
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    if on {
+        p.add(egui::Shape::convex_polygon(pts, ink, Stroke::new(1.0, ink)));
+    } else {
+        p.add(egui::Shape::closed_line(pts, Stroke::new(1.2, ink)));
+    }
+    r.on_hover_text(if on {
+        "Remove from Favorites"
+    } else {
+        "Add to Favorites"
+    })
+}
+
+/// The Favorites group's glyph: a filled star.
+fn star_glyph(ui: &mut Ui) {
+    let size = ui.spacing().interact_size.y * 0.8;
+    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let c = rect.center();
+    let pts: Vec<Pos2> = (0..10)
+        .map(|i| {
+            let a = std::f32::consts::TAU * i as f32 / 10.0 - std::f32::consts::FRAC_PI_2;
+            let rr = if i % 2 == 0 { size * 0.42 } else { size * 0.19 };
+            c + vec2(a.cos(), a.sin()) * rr
+        })
+        .collect();
+    ui.painter_at(rect)
+        .add(egui::Shape::convex_polygon(pts, ACCENT, Stroke::NONE));
 }
 
 /// Live feedback and release handling for an effect dragged over the
@@ -1146,5 +1361,97 @@ mod tests {
             s.selected_layer_effects()[0].params[0].value_at(s.time),
             voxy_core::Value::Asset(None)
         );
+    }
+
+    fn draw_panel(s: &mut EditorState, frames: usize) {
+        let ctx = egui::Context::default();
+        for _ in 0..frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 700.0))),
+                ..egui::RawInput::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| show(ui, s));
+            out.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn applying_records_recently_used_and_undo_leaves_it_alone() {
+        let (mut s, layer) = state_with_layer();
+        let invert = listing(&s, "invert")[0].1[0].clone();
+        let blur = listing(&s, "gaussian")[0].1[0].clone();
+        apply(&mut s, layer, &invert);
+        apply(&mut s, layer, &blur);
+        apply(&mut s, layer, &invert);
+        assert_eq!(
+            s.prefs.effects.recents,
+            [invert.type_id.as_str(), blur.type_id.as_str()],
+            "newest first, no repeats"
+        );
+        assert!(s.history.undo());
+        assert_eq!(s.prefs.effects.recents.len(), 2, "undo is not browsing");
+        // A drop with no target applies nothing, so records nothing.
+        let (mut t, _) = state_with_layer();
+        t.selection = None;
+        apply_to_selection(&mut t, &invert);
+        assert_eq!(t.prefs.effects.recents.len(), 0);
+    }
+
+    #[test]
+    fn favoriting_saves_to_preferences_and_never_touches_the_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.toml");
+        let (mut s, _) = state_with_layer();
+        s.prefs_path = Some(path.clone());
+        let revision = s.history.revision();
+        assert!(s.toggle_effect_favorite("voxy.blur.gaussian"));
+        assert!(s.toggle_effect_favorite("voxy.color.tint"));
+        assert!(!s.toggle_effect_favorite("voxy.blur.gaussian"));
+        assert_eq!(s.history.revision(), revision, "no command, no undo step");
+        let loaded = crate::prefs::Preferences::load_from(&path);
+        assert_eq!(loaded.effects.favorites, ["voxy.color.tint"]);
+    }
+
+    #[test]
+    fn the_panel_draws_every_section_headless() {
+        let (mut s, _) = state_with_layer();
+        s.prefs.effects.toggle_favorite("voxy.blur.gaussian");
+        s.prefs.effects.toggle_favorite("ofx:org.gone.Thing");
+        s.prefs.effects.note_used("voxy.color.tint");
+        s.ofx_problems = vec![(
+            "Topaz.ofx.bundle".into(),
+            "no binary for this platform".into(),
+        )];
+        draw_panel(&mut s, 3);
+        for q in ["blur", "green screen", "topaz", "zzzz"] {
+            s.effects_panel.search = q.into();
+            draw_panel(&mut s, 2);
+        }
+    }
+
+    #[test]
+    fn the_panel_reuses_its_index_until_the_registry_changes() {
+        let (mut s, _) = state_with_layer();
+        let a = s.effects_panel.index(&s.effects);
+        let b = s.effects_panel.index(&s.effects);
+        assert!(Arc::ptr_eq(&a, &b));
+        let mut reg = (*s.effects).clone();
+        reg.register(voxy_core::registry::EffectDef {
+            type_id: EffectTypeId::new("test.extra"),
+            version: 1,
+            name: "Extra".into(),
+            category: Category::Generate,
+            description: "".into(),
+            params: Arc::new([]),
+            groups: Arc::new([]),
+            space: voxy_core::registry::EffectSpace::Working,
+            seeded: false,
+            origin: voxy_core::registry::EffectOrigin::Builtin,
+        })
+        .unwrap();
+        s.effects = Arc::new(reg);
+        let c = s.effects_panel.index(&s.effects);
+        assert!(!Arc::ptr_eq(&a, &c));
+        assert_eq!(c.len(), a.len() + 1);
     }
 }

@@ -36,6 +36,7 @@ pub mod persist;
 mod pool;
 pub mod property;
 pub mod registry;
+pub mod search;
 pub mod shapes;
 mod time;
 pub mod timecode;

@@ -17,9 +17,10 @@ use crate::effect::{EffectInstance, EffectTypeId, MissingReason};
 use crate::id::EffectId;
 use crate::layer::ForeignData;
 use crate::property::{Property, PropertyDesc, Unit};
+use crate::search::{SearchEntry, SearchIndex};
 use crate::value::Value;
 
-pub use builtin::{builtin_definitions, ids};
+pub use builtin::{builtin_definitions, ids, keywords as builtin_keywords};
 
 /// Where an effect appears in the Effects & Presets panel.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -200,6 +201,36 @@ impl EffectDef {
         }
     }
 
+    /// This effect as an entry of a [`SearchIndex`]: its type ID, name,
+    /// category label and description, plus keywords. A built-in brings its
+    /// own words; an OpenFX plugin brings its identifier and the parts of
+    /// its group path, so `blur` finds a plugin filed under `Filter/Blur`.
+    pub fn search_entry(&self) -> SearchEntry {
+        let mut keywords: Vec<String> = builtin_keywords(self.type_id.as_str())
+            .iter()
+            .map(|k| (*k).to_owned())
+            .collect();
+        if let (EffectOrigin::Ofx { plugin, .. }, Category::Plugin(group)) =
+            (&self.origin, &self.category)
+        {
+            keywords.push(plugin.plugin.to_string());
+            keywords.extend(
+                group
+                    .split('/')
+                    .map(str::trim)
+                    .filter(|part| !part.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+        SearchEntry {
+            id: self.type_id.as_str().to_owned(),
+            name: self.name.to_string(),
+            category: self.category.label().to_owned(),
+            keywords,
+            description: self.description.to_string(),
+        }
+    }
+
     /// Checks the invariants [`EffectRegistry::register`] relies on.
     fn check(&self) -> Result<(), RegistryError> {
         let bad = |why: String| RegistryError::Invalid {
@@ -319,6 +350,13 @@ impl EffectRegistry {
     /// The newest version of every type, in type-ID order.
     pub fn latest_all(&self) -> impl Iterator<Item = &Arc<EffectDef>> {
         self.by_type.values().filter_map(|v| v.last())
+    }
+
+    /// A search index over the newest version of every effect; each
+    /// entry's ID is the effect's type ID. Build it again when effects are
+    /// registered.
+    pub fn search_index(&self) -> SearchIndex {
+        SearchIndex::new(self.latest_all().map(|d| d.search_entry()).collect())
     }
 
     pub fn len(&self) -> usize {
