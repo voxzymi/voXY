@@ -1,6 +1,7 @@
 # The `.voxy` project format
 
-**Format version: 0.7.0** (effects, Milestone E-A; written only when used, see below)
+**Format version: 0.11.0** (track mattes, G2 slice 1; tentative number, see
+the version table; every version is written only when used, see below)
 
 A voXY project is a single UTF-8 JSON file with the extension `.voxy`. Media
 the project uses lives in a sibling folder named `<name>.assets/`:
@@ -52,6 +53,13 @@ MyProject.assets/
 | 0.5.0 | Composition Settings: optional composition fields `start_offset` (flicks), `drop_frame` and `preview_resolution` (`full`, `half`, `third`, `quarter`, `{"custom": n}`), and the same three in `meta.settings.new_comp`. `ui_state.comp_settings.tab`. | None needed: missing fields take their defaults (0, false, full). A 0.4.0 project opens unchanged. |
 | 0.6.0 | Parametric easings: a keyframe's `interp` may also be an object with one key: `spring`, `bounce`, `oscillation`, `steps` or `stepped_ramp`, whose value holds that easing's parameters (see `docs/design-graphs.md` §2 and §3 for names and ranges; missing parameters take their defaults; out-of-range values make the file invalid). | None needed: every 0.5.0 file is valid 0.6.0 content. **A project is written as 0.6.0 only if a keyframe uses one of these easings; otherwise it is still written as 0.5.0**, so projects that do not use the feature keep opening in older builds. Older builds refuse 0.6.0 files with the "newer than supported" message. |
 | 0.7.0 | Effects: the optional layer field `effects` (see [Effect](#effect)), and the parameter value types `layer`, `curve` and `asset`. | None needed: every 0.6.0 file is valid 0.7.0 content. Also the blend modes other than `normal` and the `adjustment` layer kind. Also the asset kind `lut`. **A project is written as 0.7.0 only if a layer has at least one effect, a blend mode other than `normal`, or is an adjustment layer, or the project has a `lut` asset**; otherwise 0.6.0 or 0.5.0 as above. Older builds refuse 0.7.0 files with the "newer than supported" message. |
+| 0.11.0 (tentative) | Track mattes: the optional layer field `matte` (see [Track matte](#track-matte)). 0.8.0 (labels), 0.9.0 (markers) and 0.10.0 (shapes) are claimed by other work; the number is `persist::MATTES_VERSION` and may be renumbered when the branches merge. | None needed: every older file is valid content. **A project is written as 0.11.0 only if some layer has a track matte**; otherwise as above, byte for byte as before. Older builds refuse 0.11.0 files with the "newer than supported" message. |
+
+**Several features.** A file is written at the **highest version of any
+feature it actually uses** (`persist::required_version`): a project with
+effects and parametric easings is 0.7.0; one with a track matte is 0.11.0
+whatever else it uses. Each feature has its own named version constant
+(`MATTES_VERSION`, `EFFECTS_VERSION`, ...), so features stay independent.
 
 Before writing, voXY validates the document and refuses to write an invalid
 one. Saving is atomic: the file is written to a temporary file in the same
@@ -147,6 +155,7 @@ Items inside a folder have no stored order; the project panel sorts them.
 | `transform` | Transform | |
 | `blend_mode` | `"normal"`, or (0.7.0) `"multiply"`, `"screen"`, `"overlay"`, `"soft_light"`, `"hard_light"`, `"add"`, `"subtract"`, `"difference"`, `"color_dodge"`, `"color_burn"`, `"lighten"`, `"darken"`, `"hue"`, `"saturation"`, `"color"`, `"luminosity"` | Default `"normal"`. Formulas: `docs/design-effects-ofx.md` §3.7. |
 | `effects` | array of Effect | Optional (0.7.0). The effect stack: the first entry is applied first. Absent when empty. |
+| `matte` | Track matte | Optional (0.11.0). Absent when the layer has none. |
 | `flags` | `{ "visible", "locked" }` | |
 | `foreign` | object | Optional. |
 
@@ -182,6 +191,37 @@ renders the child's layers directly into this composition (2D).
 
 A **placeholder** layer (0.4.0) stands in for a source removed from the
 project and draws a grey rectangle of `pixel_size` if known.
+
+### Track matte
+
+Format 0.11.0 (tentative). A layer's `matte` limits it to where another
+layer of the same composition (the *matte source*) has coverage:
+
+```json
+"matte": { "layer": <ID>, "channel": "alpha" | "luma", "invert": false }
+```
+
+The shape is the same as an effect's `matte`. `channel` defaults to
+`"alpha"`, `invert` to `false`; the four combinations are the modes Alpha,
+Alpha Inverted, Luma and Luma Inverted.
+
+- `layer` must be another layer of the same composition; following `matte`
+  links from it must never come back to this layer (chains are allowed,
+  cycles are invalid). An adjustment layer cannot have a `matte`.
+  Anything else makes the file invalid.
+- The source is rendered as it would be composited (its effects, its own
+  track matte and its opacity included; its blend mode ignored), placed by
+  both layers' transforms, at the same composition time. Its coverage is
+  its alpha, or the Rec. 709 luma (0.2126, 0.7152, 0.0722) of its
+  premultiplied working-space colour (so transparent counts as black),
+  clamped to 0 to 1, then inverted if `invert`. The layer's premultiplied
+  pixels are multiplied by it after the layer's effects and before its
+  transform, opacity and blend mode (design proposal §4.2).
+- A layer that is the matte source of any layer in its composition is
+  never drawn by itself. Its `flags.visible` does not matter for the matte;
+  its in and out points do: outside them it has no coverage.
+- Deleting the source removes the `matte`; reordering layers keeps it (it
+  names a stable ID).
 
 ### Effect
 

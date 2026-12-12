@@ -15,7 +15,7 @@ use std::sync::Arc;
 use voxy_core::glam::{DAffine2, DVec2};
 use voxy_core::{
     AssetId, BlendMode, EvaluatedComp, EvaluatedContent, EvaluatedEffect, EvaluatedLayer,
-    LinearRgba, Nested, Time, Value, WorkingSpace,
+    LinearRgba, Nested, Time, TrackMatte, Value, WorkingSpace,
 };
 
 use crate::kernels::Kernel;
@@ -154,15 +154,30 @@ pub struct EffectNode {
 
 /// Another layer an effect reads (Q-E1, docs/effects.md): its plain
 /// source, without its effects or opacity, placed by its transform
-/// (parents included) in the effect layer's space.
+/// (parents included) in the effect layer's space. A track matte's
+/// source ([`TrackMatteNode`]) is the same, except that it is drawn as it
+/// would be composited (a chain when it has effects, with its opacity).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerInput {
-    /// Never a chain or an adjustment; opacity 1.
+    /// Never an adjustment. For effect inputs never a chain, opacity 1.
     pub source: DrawSource,
     /// As [`DrawOp::local_size`].
     pub size: Option<DVec2>,
     /// The input layer's pixels to the effect layer's pixels.
     pub from_input: DAffine2,
+}
+
+/// A layer's track matte in its chain (design proposal §4.2, the slot
+/// after the effects): the chain's result is multiplied by the matte's
+/// coverage, texel for texel, in the layer's own space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackMatteNode {
+    pub matte: TrackMatte,
+    /// The matte source as it would be drawn (its effects, its own track
+    /// matte and its opacity included), placed in the matted layer's
+    /// space. `None` when it draws nothing now (outside its in and out
+    /// points, an empty solid, an adjustment layer): no coverage.
+    pub input: Option<Arc<LayerInput>>,
 }
 
 /// A layer's source and effect stack, rendered in layer-local pixels at the
@@ -179,6 +194,8 @@ pub struct ChainPlan {
     /// Preview resolution scale.
     pub scale: f64,
     pub working_space: WorkingSpace,
+    /// The layer's track matte, applied after the effects.
+    pub matte: Option<TrackMatteNode>,
     /// [`ChainPlan::content_key`].
     key: u64,
 }
@@ -197,12 +214,25 @@ impl ChainPlan {
             effects,
             scale,
             working_space,
+            matte: None,
             key: 0,
         };
-        let mut h = Fnv::new();
-        chain.hash_into(&mut h);
-        chain.key = h.0;
+        chain.rehash();
         chain
+    }
+
+    /// The same chain with a track matte after its effects.
+    #[must_use]
+    pub fn with_matte(mut self, matte: Option<TrackMatteNode>) -> Self {
+        self.matte = matte;
+        self.rehash();
+        self
+    }
+
+    fn rehash(&mut self) {
+        let mut h = Fnv::new();
+        self.hash_into(&mut h);
+        self.key = h.0;
     }
 
     /// A stable hash of everything that decides the chain's pixels: the
@@ -265,6 +295,24 @@ impl ChainPlan {
             WorkingSpace::Linear => 0,
             WorkingSpace::SrgbCompat => 1,
         });
+        // Only chains with a track matte hash it, so every other chain
+        // keeps the key it had before track mattes existed.
+        if let Some(m) = &self.matte {
+            h.u32(0x7A77E);
+            h.u64(m.matte.layer.raw());
+            h.u32(u32::from(m.matte.invert) | (m.matte.channel as u32) << 1);
+            match &m.input {
+                Some(input) => {
+                    h.u32(1);
+                    hash_source(&input.source, h);
+                    hash_size(input.size, h);
+                    for v in input.from_input.to_cols_array() {
+                        h.f64(v);
+                    }
+                }
+                None => h.u32(0),
+            }
+        }
     }
 }
 
@@ -450,6 +498,101 @@ impl Builder<'_> {
         }
     }
 
+    /// The effect nodes of `l` this preview draws, in stack order. `count`
+    /// adds effects without a kernel to the plan's statistics.
+    fn effect_nodes(&mut self, l: &EvaluatedLayer, count: bool) -> Vec<EffectNode> {
+        let mut nodes = Vec::new();
+        let solo = match self.settings.effects {
+            EffectsView::Solo(id) if l.effects.iter().any(|fx| fx.id == id) => Some(id),
+            _ => None,
+        };
+        for fx in &l.effects {
+            if self.settings.effects == EffectsView::Bypass || solo.is_some_and(|id| id != fx.id) {
+                continue;
+            }
+            match Kernel::find(&fx.type_id, fx.version) {
+                Some(kernel) => {
+                    let mut effect = fx.clone();
+                    // A kernel without seeds must not tell frames apart,
+                    // or a static chain would never be reused.
+                    if !kernel.uses_frame(fx) {
+                        effect.frame = 0;
+                    }
+                    // Likewise the layer's progress, used only by Auto.
+                    if !kernel.uses_layer_progress(fx) {
+                        effect.layer_progress = 0.0;
+                    }
+                    let seed = if kernel.seeded() { l.id.raw() } else { 0 };
+                    nodes.push(EffectNode {
+                        kernel,
+                        effect,
+                        seed,
+                        inputs: Vec::new(),
+                    });
+                }
+                None => {
+                    if count {
+                        self.unsupported += 1;
+                    }
+                }
+            }
+        }
+        nodes
+    }
+
+    /// `l`'s track matte for its chain, with the source drawn as it would
+    /// be composited and placed in `l`'s space; `None` without a matte.
+    fn matte_node(&mut self, l: &EvaluatedLayer, eval: &EvaluatedComp) -> Option<TrackMatteNode> {
+        let m = l.matte.as_ref()?;
+        let input = m.source.as_deref().and_then(|src| {
+            if l.world.matrix2.determinant().abs() < 1e-12 {
+                return None;
+            }
+            let (source, size) = self.matte_source(src, eval)?;
+            Some(Arc::new(LayerInput {
+                source,
+                size,
+                from_input: l.world.inverse() * src.world,
+            }))
+        });
+        Some(TrackMatteNode {
+            matte: m.matte,
+            input,
+        })
+    }
+
+    /// A track matte's source as one draw in its own layer space: its
+    /// effects and own track matte as a chain, its opacity applied, its
+    /// blend mode ignored. A collapsed precomp is drawn as one picture.
+    /// `None` when it draws nothing.
+    fn matte_source(
+        &mut self,
+        src: &EvaluatedLayer,
+        eval: &EvaluatedComp,
+    ) -> Option<(DrawSource, Option<DVec2>)> {
+        let opacity = src.opacity as f32;
+        if opacity <= 0.0 || matches!(src.content, EvaluatedContent::Adjustment) {
+            return None;
+        }
+        let mut nodes = self.effect_nodes(src, false);
+        let chain = !nodes.is_empty() || src.matte.is_some();
+        let (source, size) = self.plain_source(src, if chain { 1.0 } else { opacity }, false)?;
+        if !chain {
+            return Some((source, size));
+        }
+        self.resolve_inputs(&mut nodes, eval, src.world);
+        let matte = self.matte_node(src, eval);
+        let plan =
+            ChainPlan::new(source, size, nodes, self.settings.scale, self.space).with_matte(matte);
+        Some((
+            DrawSource::Chain {
+                chain: Arc::new(plan),
+                opacity,
+            },
+            size,
+        ))
+    }
+
     /// Adds the draws for `eval`'s layers. `base` maps `eval`'s composition
     /// pixels to output pixels; `inherited` is the opacity of collapsed
     /// precomp layers above (1.0 at the top).
@@ -461,41 +604,10 @@ impl Builder<'_> {
                 continue;
             }
             self.missing += l.missing_effects;
-            let mut nodes = Vec::new();
-            let solo = match self.settings.effects {
-                EffectsView::Solo(id) if l.effects.iter().any(|fx| fx.id == id) => Some(id),
-                _ => None,
-            };
-            for fx in &l.effects {
-                if self.settings.effects == EffectsView::Bypass
-                    || solo.is_some_and(|id| id != fx.id)
-                {
-                    continue;
-                }
-                match Kernel::find(&fx.type_id, fx.version) {
-                    Some(kernel) => {
-                        let mut effect = fx.clone();
-                        // A kernel without seeds must not tell frames apart,
-                        // or a static chain would never be reused.
-                        if !kernel.uses_frame(fx) {
-                            effect.frame = 0;
-                        }
-                        // Likewise the layer's progress, used only by Auto.
-                        if !kernel.uses_layer_progress(fx) {
-                            effect.layer_progress = 0.0;
-                        }
-                        let seed = if kernel.seeded() { l.id.raw() } else { 0 };
-                        nodes.push(EffectNode {
-                            kernel,
-                            effect,
-                            seed,
-                            inputs: Vec::new(),
-                        });
-                    }
-                    None => self.unsupported += 1,
-                }
-            }
-            let chain = !nodes.is_empty();
+            let mut nodes = self.effect_nodes(l, true);
+            // A track matte also needs the layer as one picture in its own
+            // space: it is the chain's last step.
+            let chain = !nodes.is_empty() || l.matte.is_some();
             // With effects, the source is rendered at full opacity; the
             // layer's opacity applies after them.
             let layer_opacity = effective as f32;
@@ -548,14 +660,12 @@ impl Builder<'_> {
                 self.resolve_inputs(&mut nodes, eval, l.world);
             }
             let source = if chain {
+                let matte = self.matte_node(l, eval);
                 DrawSource::Chain {
-                    chain: Arc::new(ChainPlan::new(
-                        source,
-                        local_size,
-                        nodes,
-                        self.settings.scale,
-                        space,
-                    )),
+                    chain: Arc::new(
+                        ChainPlan::new(source, local_size, nodes, self.settings.scale, space)
+                            .with_matte(matte),
+                    ),
                     opacity: layer_opacity,
                 }
             } else {
@@ -675,11 +785,24 @@ impl RenderPlan {
     }
 }
 
+/// The image and video assets one draw needs (nested plans and chains
+/// included).
+pub(crate) fn draw_assets(draw: &DrawOp) -> Vec<AssetId> {
+    let mut out = Vec::new();
+    collect_source_assets(&draw.source, &mut out);
+    out
+}
+
 fn collect_source_assets(source: &DrawSource, out: &mut Vec<AssetId>) {
     match source {
         DrawSource::Image { asset, .. } | DrawSource::Video { asset, .. } => out.push(*asset),
         DrawSource::Comp { plan, .. } => plan.collect_assets(out),
-        DrawSource::Chain { chain, .. } => collect_source_assets(&chain.source, out),
+        DrawSource::Chain { chain, .. } => {
+            collect_source_assets(&chain.source, out);
+            if let Some(input) = chain.matte.as_ref().and_then(|m| m.input.as_ref()) {
+                collect_source_assets(&input.source, out);
+            }
+        }
         DrawSource::Solid(_) | DrawSource::Adjustment { .. } => {}
     }
 }

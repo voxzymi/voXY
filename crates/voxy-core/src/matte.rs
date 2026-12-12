@@ -116,7 +116,7 @@ impl TrackMatte {
 
 /// Whether following track mattes from `from` reaches `target` (`from`
 /// itself included).
-pub(crate) fn matte_reaches(comp: &Composition, from: LayerId, target: LayerId) -> bool {
+pub fn matte_reaches(comp: &Composition, from: LayerId, target: LayerId) -> bool {
     let mut cur = Some(from);
     let mut steps = 0;
     while let Some(id) = cur {

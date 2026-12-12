@@ -1210,3 +1210,82 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## G2 slice 1: layer track mattes (done, not merged; masks pending)
+
+Branch `claude/g2-track-mattes`, one PR into `main`. Scope: **track mattes
+only**; layer masks come after the shape blocks (F2 to F4) so both share one
+path model. Spec: design proposal §3.1 (`Layer::matte`) and §4.2 (`Matte`
+node, order source → masks → effects → matte → transform → composite).
+
+- **Model** (`voxy_core::matte`): `TrackMatte { layer, channel, invert }`
+  (the same channel/invert pair and JSON shape as an effect matte) and
+  `TrackMatteMode` (Alpha, Alpha Inverted, Luma, Luma Inverted). Optional
+  `Layer::matte`.
+- **Command**: `SetTrackMatte { layer, matte }`, one undo step to set, change
+  the mode or clear. Self, other-composition, missing and cyclic sources are
+  rejected (chains are allowed); adjustment layers cannot use one.
+- **References** (the existing layer-reference helpers, shared with effect
+  mattes and layer parameters): reordering keeps the ID; deleting the source
+  (layer delete, Remove from Project with layers) clears the matte; Duplicate
+  Composition and Unprecompose point copies at the copied source; Precompose
+  keeps mattes whose source moves with the layer and clears those that would
+  cross compositions. Unprecompose now also clears references to the removed
+  precomp layer. `Document::validate` rejects missing, cyclic or
+  adjustment-layer mattes (load fails rather than guessing).
+- **Visibility rule**: a layer that is the matte source of any layer in its
+  composition is never drawn by itself; its eye switch does not matter for
+  the matte, its in/out points do (no coverage outside them).
+- **Evaluation**: `EvaluatedLayer::matte` carries the source evaluated at the
+  same composition time (so precomp time mapping, speed, remap and loops
+  apply), recursively for chained mattes.
+- **Render graph**: a matted layer always renders through its chain
+  (`ChainPlan::matte`, the slot after the effects). The source is drawn as it
+  would be composited (its own chain with effects and matte, its opacity) into
+  the chain's texels through both layers' transforms, then one pass
+  (`shaders/track_matte.wgsl`) multiplies the premultiplied result by the
+  coverage: alpha, or Rec. 709 luma of the premultiplied working-space value
+  (transparent = black), clamped, optionally inverted. No second compositing
+  path. Chain content keys hash the matte mode, source draw and placement
+  only when a matte exists (other chains keep their keys); matte assets are
+  included in `RenderPlan::assets` and the chain cache dependencies.
+- **Format**: `persist::MATTES_VERSION` = 0.11.0 (tentative; 0.8.0 labels,
+  0.9.0 markers, 0.10.0 shapes are claimed), written only when a layer has a
+  matte; matte-free projects are byte-identical to `main` (fixture generated
+  by `main`, `tests/matte_free_golden.rs`).
+- **UI**: timeline layer context menu → Track Matte submenu (No Track Matte,
+  mode, source list without cycles); a small badge in the layer header shows
+  "luma: Source" on a matted layer and "matte" on a source. Not checked
+  visually (no display here).
+- **Tests**: `voxy-core/tests/track_mattes.rs` (model, undo, rejection,
+  reference integrity, format, evaluation incl. precomp time mapping),
+  `matte_free_golden.rs`, `voxy-ui` badge/candidates unit test,
+  `voxy-render/tests/track_matte_render.rs` (plan and cache-key tests
+  everywhere; per-mode pixel checks in both working spaces, transforms,
+  source effects, precomp and four goldens on Linux lavapipe). Windows and
+  macOS rendering is not covered by these goldens.
+
+### What layer masks still need (G2 slice 2, after F2 to F4)
+
+- `Layer::masks: Vec<Mask>` (path property from the shared F2 `Value::Path`,
+  mode add/subtract/intersect/difference, feather, opacity, expansion,
+  inverted), commands, format bump written only when used.
+- Rasterised coverage of the mask paths (the F3 vector pass), combined by
+  mode, feathered (blur), in the chain slot *before* the effects; the
+  track-matte coverage pass can be reused for the multiply.
+- Mask editing in the viewport (G3 picking, F4 pen and node editing).
+- Track mattes on adjustment layers (limit the adjustment area) are also
+  still open.
+
+### Found along the way (not fixed)
+
+- Effect mattes (`EffectInstance::matte`, `SetEffectMatte`) are stored,
+  validated by commands and hashed into chain keys, but the compositor never
+  applies them: no shader reads them. The track-matte coverage pass could
+  serve them later (`mix(in, fx(in), coverage)`).
+- `UnprecomposeLayer`: parent links of copied child layers whose parent copy
+  was dropped (outside the precomp's time) may point at a layer that is not
+  in the composition; not reproduced, only read in the code.
+- An effect layer-reference (Displacement Map, transition B) that names a
+  track-matte source no longer finds it, since matte sources are not among
+  the drawn layers.

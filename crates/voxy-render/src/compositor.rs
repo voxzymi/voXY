@@ -275,6 +275,11 @@ pub struct Compositor {
     adjust: Option<chain::ChainEntry>,
     /// Uniforms for drawing layer inputs, apart from the composite's.
     input_uniforms: Option<(wgpu::Buffer, wgpu::BindGroup, u64)>,
+    /// The track-matte pass, one pipeline per mode
+    /// ([`chain::matte_mode_index`]).
+    matte_pipelines: [wgpu::RenderPipeline; 4],
+    /// Uniforms for drawing a track matte's source into a chain's space.
+    matte_uniforms: Option<(wgpu::Buffer, wgpu::BindGroup, u64)>,
 }
 
 impl std::fmt::Debug for Compositor {
@@ -552,6 +557,8 @@ impl Compositor {
                     texture_entry(3),
                 ],
             });
+        let matte_pipelines =
+            [0u32, 1, 2, 3].map(|mode| chain::matte_pipeline(device, &effect_chain_layout, mode));
         let lut_layout = lut::lut_layout(device);
         let layouts = [
             Some(&effect_uniform_layout),
@@ -631,6 +638,8 @@ impl Compositor {
             backdrop: None,
             adjust: None,
             input_uniforms: None,
+            matte_pipelines,
+            matte_uniforms: None,
         }
     }
 

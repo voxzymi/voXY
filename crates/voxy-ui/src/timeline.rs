@@ -518,6 +518,8 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
             }
             ui.separator();
         }
+        crate::track_matte_ui::menu(ui, state, layer);
+        ui.separator();
         for a in [
             crate::actions::Action::RevealSourceInProject,
             crate::actions::Action::RevealInFileManager,
@@ -575,6 +577,18 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
         FontId::proportional(13.0),
         if layer.flags.visible { text } else { weak },
     );
+    if let Some(badge) = state
+        .comp()
+        .and_then(|c| crate::track_matte_ui::badge(&c, layer))
+    {
+        painter.text(
+            pos2(header.right() - 6.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            badge,
+            FontId::proportional(10.0),
+            weak,
+        );
+    }
 
     // Lane: the layer bar with a summary of all its keyframes.
     let x0 = cx.axis.x(layer.in_point);
