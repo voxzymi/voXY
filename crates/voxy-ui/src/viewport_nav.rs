@@ -47,6 +47,10 @@ pub enum Zoom {
 }
 
 /// View state of the viewport (never saved, never in the history).
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent view toggles and gesture flags"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ViewNav {
     pub zoom: Zoom,
@@ -156,7 +160,7 @@ pub fn zoom_about(pan: Vec2, anchor: Vec2, old: f32, new: f32) -> Vec2 {
 pub fn clamp_pan(pan: Vec2, picture: Vec2, panel: Vec2) -> Vec2 {
     let limit = |pic: f32, pnl: f32| {
         let keep = KEEP_VISIBLE.min(pic).min(pnl).max(0.0);
-        (pic + pnl) / 2.0 - keep
+        f32::midpoint(pic, pnl) - keep
     };
     let (lx, ly) = (limit(picture.x, panel.x), limit(picture.y, panel.y));
     vec2(pan.x.clamp(-lx, lx), pan.y.clamp(-ly, ly))
@@ -480,17 +484,11 @@ mod tests {
         let picture = vec2(1000.0, 800.0);
         let far = clamp_pan(vec2(5000.0, -5000.0), picture, panel);
         // 48 points of the picture stay inside the panel.
-        assert_eq!(
-            far,
-            vec2(
-                (1000.0 + 400.0) / 2.0 - 48.0,
-                -((800.0 + 300.0) / 2.0 - 48.0)
-            )
-        );
+        assert_eq!(far, vec2(700.0 - 48.0, -(550.0 - 48.0)));
         assert_eq!(clamp_pan(vec2(3.0, 4.0), picture, panel), vec2(3.0, 4.0));
         // A tiny picture still keeps itself fully visible.
         let tiny = clamp_pan(vec2(900.0, 0.0), vec2(20.0, 20.0), panel);
-        assert_eq!(tiny.x, (20.0 + 400.0) / 2.0 - 20.0);
+        assert_eq!(tiny.x, 210.0 - 20.0);
     }
 
     #[test]

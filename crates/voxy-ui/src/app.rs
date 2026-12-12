@@ -12,6 +12,7 @@ use crate::menu::{action_item, action_item_labelled};
 use crate::panels::{Panels, Tab, default_layout, working_space_label};
 use crate::state::{AppRequest, EditorState};
 use crate::viewport::ViewportRenderer;
+use crate::viewport_nav::{Gate, space_gate};
 
 /// Product name, exactly as it must appear to users.
 pub const PRODUCT_NAME: &str = "voXY";
@@ -335,7 +336,6 @@ impl VoxyApp {
         }
         // Space over the viewport is play/pause *or* the start of a pan: the
         // press is held back and decided when Space comes up (design-ux 8.4).
-        use crate::viewport_nav::{Gate, space_gate};
         let space_down = ctx.input(|i| i.key_down(egui::Key::Space));
         let gate = space_gate(
             self.state.view.space_held,
