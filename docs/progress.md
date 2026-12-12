@@ -1292,7 +1292,7 @@ vello coverage rasterizer, `DrawSource::Shape`, and replacing the
 
 ## F3: shape rendering and goldens (done, not merged)
 
-Branch `claude/f3-shape-render`, **stacked on F2** (`claude/f2-shape-model`,
+Branch `claude/f3-shape-render`, PR #33, **stacked on F2** (`claude/f2-shape-model`,
 PR #28); retarget to `main` after #28 merges. Design: approved
 `docs/design-shapes.md` §6. **Goldens are Linux GPU only (lavapipe,
 `VOXY_REQUIRE_GPU=1`, `WGPU_BACKEND=vulkan`); Windows and macOS rendering
