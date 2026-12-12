@@ -1213,7 +1213,7 @@ PR (not merged).
 
 ## G2 slice 1: layer track mattes (done, not merged; masks pending)
 
-Branch `claude/g2-track-mattes`, one PR into `main`. Scope: **track mattes
+Branch `claude/g2-track-mattes`, PR #35 into `main`. **G2 slice 1 done (mattes); slice 2 (masks) pending.** Scope: **track mattes
 only**; layer masks come after the shape blocks (F2 to F4) so both share one
 path model. Spec: design proposal §3.1 (`Layer::matte`) and §4.2 (`Matte`
 node, order source → masks → effects → matte → transform → composite).
@@ -1264,6 +1264,12 @@ node, order source → masks → effects → matte → transform → composite).
   everywhere; per-mode pixel checks in both working spaces, transforms,
   source effects, precomp and four goldens on Linux lavapipe). Windows and
   macOS rendering is not covered by these goldens.
+- **Checks run**: `cargo fmt --all --check`; clippy `-D warnings --no-deps`
+  on voxy-core, voxy-render and voxy-ui with `-A clippy::map_unwrap_or
+  -A clippy::needless_range_loop` (pre-existing sites only, PR #12 and
+  `tabs_ui.rs:116`); `cargo test` for those three crates with
+  `VOXY_REQUIRE_GPU=1` (all green, goldens ran on llvmpipe);
+  `cargo check --workspace --all-targets`.
 
 ### What layer masks still need (G2 slice 2, after F2 to F4)
 
