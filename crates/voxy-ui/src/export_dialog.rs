@@ -144,7 +144,7 @@ impl Fields {
             percent: 50.0,
             width: 0,
             height: 0,
-            folder: folder.map(|p| p.display().to_string()).unwrap_or_default(),
+            folder: folder.map_or_else(String::new, |p| p.display().to_string()),
             pattern: String::new(),
             number_by_frame: true,
             start_number: 0,
