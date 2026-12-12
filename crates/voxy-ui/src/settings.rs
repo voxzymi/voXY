@@ -565,8 +565,10 @@ mod tests {
             },
             || {},
         ));
-        let mut dialog = Settings::default();
-        dialog.thumb_usage = Some(thumb_usage(&state));
+        let mut dialog = Settings {
+            thumb_usage: Some(thumb_usage(&state)),
+            ..Settings::default()
+        };
         assert_eq!(dialog.thumb_usage.unwrap().files, 2);
         assert_eq!(dialog.thumb_usage.unwrap().bytes, 150);
 

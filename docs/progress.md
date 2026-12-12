@@ -1225,7 +1225,7 @@ only; T5 onward waits for PR #11 (U-G) to merge (Q10).
 | T4 | Video posters: own decoders, exact frame with time limit | done |
 | T5 | Grid tiles + info header (needs #11) | pending |
 | T6 | Hover scrub | pending |
-| T7 | Preferences, Settings, Clear; close the `deferred.md` row | pending |
+| T7 | Preferences, Settings, Clear (branch `claude/c1-thumbs-t7`, stacked on this one) | done (see T7 notes); the `deferred.md` row closes with T5 |
 | T8 | Effect previews API + sample image | pending |
 
 Notes:
@@ -1260,6 +1260,29 @@ Notes:
   fallback, `GpuThumbRenderer::set_external` with the viewport's OpenFX
   runtime and a real `plugin_stamp`), hover scrub UI, the `[thumbnails]`
   preferences and Clear button (`DiskCache::clear`), effect previews.
+- T7 (branch `claude/c1-thumbs-t7`, stacked on #27): `[thumbnails]` in
+  `preferences.toml`, additive, no schema version bump (like
+  `ofx_plugin_paths`). Keys and defaults: `enabled = true`,
+  `hover_scrub = true`, `include_openfx = true`, `memory_mb = 128`
+  (32 to 1024), `disk_mb = 512` (0 = no disk cache, up to 8192). The 2 s job
+  limit is fixed (`voxy_thumbs::settings::JOB_TIME_LIMIT`, now used by
+  `GpuThumbRenderer`), not a preference. Loading is per key: a missing key,
+  a wrong type or a broken section gives defaults, numbers are clamped.
+  `ThumbSettings::to_prefs(cache_dir)` makes the `ThumbPrefs` (which gained
+  `hover_scrub` and `include_openfx`; the service itself only reads
+  `enabled` and the sizes). `ThumbService::clear()` empties the memory LRU,
+  the disk files, queued work and the counters; `disk::clear_dir` /
+  `scan_usage` do the same for files without an open cache.
+  Settings > Thumbnails has the switches, the two sizes, the disk usage and
+  a Clear Thumbnail Cache button with a result message; it calls the service
+  held in `EditorState::thumbs` when there is one, else clears the files.
+  For T5: create the service into `state.thumbs` from
+  `state.prefs.thumbnails.to_prefs(default_cache_dir())`, pass `None` to
+  `set_external` when `include_openfx` is off, and rebuild the service when
+  that `ThumbPrefs` changes (the Settings text says size changes apply at the
+  next start; edit it if T5 applies them live). Unverified: how the section
+  looks (no display); scanning the folder happens once on the UI thread when
+  the dialog opens.
 - No new third-party dependency (`image`, `serde_json`, `tracing`,
   `thiserror` are already in the workspace).
 - Found along the way (not fixed, unverified): `voxy-render`'s

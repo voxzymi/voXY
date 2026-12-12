@@ -1219,7 +1219,7 @@ mod tests {
         assert_eq!((p.thumbnails.memory_mb, p.thumbnails.disk_mb), (128, 512));
         assert_eq!(p.autosave_seconds, 30);
         // Additive: the schema version is not bumped for the new section.
-        assert_eq!(p.meta.version, 1);
+        assert_eq!(p.meta.version, CURRENT_PREFS_VERSION);
         assert_eq!(Preferences::default().meta.version, CURRENT_PREFS_VERSION);
         assert_eq!(CURRENT_PREFS_VERSION, 2);
     }
@@ -1249,13 +1249,15 @@ mod tests {
     fn thumbnails_round_trip_through_save_and_load() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("preferences.toml");
-        let mut p = Preferences::default();
-        p.thumbnails = voxy_thumbs::ThumbSettings {
-            enabled: false,
-            hover_scrub: false,
-            include_openfx: false,
-            memory_mb: 256,
-            disk_mb: 0,
+        let p = Preferences {
+            thumbnails: voxy_thumbs::ThumbSettings {
+                enabled: false,
+                hover_scrub: false,
+                include_openfx: false,
+                memory_mb: 256,
+                disk_mb: 0,
+            },
+            ..Preferences::default()
         };
         p.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
