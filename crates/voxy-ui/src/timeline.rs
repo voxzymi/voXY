@@ -130,6 +130,15 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
             state.timeline.pps = None;
             state.timeline.scroll = 0.0;
         }
+        // Zoom slider (design-ux 8.2).
+        let lane_w = (ui.max_rect().width() - HEADER_W).max(50.0);
+        let old_pps = state.timeline.pps.unwrap_or(f64::from(lane_w) / duration);
+        if let Some(pps) = crate::timeline_nav::zoom_slider(ui, old_pps) {
+            let scroll = state.timeline.scroll;
+            state.timeline.scroll =
+                crate::timeline_nav::zoom_scroll(scroll, old_pps, pps, f64::from(lane_w));
+            state.timeline.pps = Some(pps);
+        }
         ui.weak("Ctrl+scroll zooms · scroll pans · drag bars to move/trim");
     });
 
@@ -406,6 +415,7 @@ fn ruler(ui: &mut Ui, state: &mut EditorState, duration: Time, cx: Cx) {
         FontId::monospace(12.0),
         v.text_color(),
     );
+    crate::timeline_nav::work_area_bar(ui, state, rect, cx.axis.left, cx.axis.pps, cx.axis.scroll);
     playhead(&lane_painter, cx, lane, true);
 
     if (resp.clicked() || resp.dragged())

@@ -861,8 +861,9 @@ impl Panels<'_> {
             if ui.add(slider).changed() {
                 self.state.time = rate.frame_to_time(frame);
             }
-            ui.weak(comp_timecode(comp, self.state.time));
-            ui.weak("· Space plays · Left/Right step one frame · Home to start");
+            // Editable: type a timecode or frame number, then Enter.
+            crate::timeline_nav::time_field(ui, self.state);
+            ui.weak("· Space plays · J K L shuttle · Left/Right step · Home/End");
         });
     }
 
