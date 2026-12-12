@@ -1309,7 +1309,23 @@ and `imagequant` are banned). GIF alpha is 1-bit: threshold straight alpha.
 
 ## Verification (slice 1)
 
-See the PR for the commands and results. Drawing of the dialog is not
-verified visually (no display in the agent environment).
+PR #31. Run locally (Linux, Rust 1.100.1):
+- `cargo fmt --all --check`: clean.
+- `cargo clippy -p voxy-export -p voxy-ui --all-targets --no-deps -- -D warnings`:
+  clean for `voxy-export`. `voxy-ui` needs `-A clippy::map_unwrap_or
+  -A clippy::needless_range_loop` only for pre-existing sites (fixed by PR #12;
+  `tabs_ui.rs:116`).
+- `VOXY_REQUIRE_GPU=1 cargo test -p voxy-export`: 21 unit + 5 GPU tests pass
+  on lavapipe (llvmpipe, Mesa 25.2). New golden:
+  `tests/golden/render/export_png_frame3.png`.
+- `cargo test -p voxy-ui`: 324 pass.
+
+Not verified visually (no display in the agent environment): the dialog's
+layout, the folder picker, Cmd+M on macOS.
 
 ## Found along the way (G1, not started)
+
+- Playback started before opening the Export dialog keeps its OpenFX
+  `begin_sequence` (interactive) while the export opens its own
+  (non-interactive) on the same runtime. Harmless for built-in effects; a
+  plugin that dislikes nested sequences may need playback stopped on export.

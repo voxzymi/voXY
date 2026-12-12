@@ -594,6 +594,7 @@ mod tests {
         Document::with_comp(
             "Main/Comp",
             CompSettings {
+                name: "Main/Comp".to_owned(),
                 width: 320,
                 height: 180,
                 frame_rate: FrameRate::FPS_30,
