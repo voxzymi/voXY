@@ -717,6 +717,7 @@ mod tests {
         );
     }
 
+    #[allow(clippy::many_single_char_names)] // d, a, b, c, e, f: short test fixtures.
     #[test]
     fn work_area_keys() {
         let d = fr(300);

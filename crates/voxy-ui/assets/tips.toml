@@ -137,7 +137,7 @@ text = "{key:transport.play_backward}, {key:transport.stop} and {key:transport.p
 
 [[tip]]
 id = "work-area"
-text = "Press {key:timeline.work_area_start} and {key:timeline.work_area_end} to set the work area to the playhead. Playback loops over it; drag its bar along the top of the ruler to change it."
+text = "{key:timeline.work_area_start} and {key:timeline.work_area_end} set the work area to the playhead. Playback loops over it."
 
 [[tip]]
 id = "reveal-source"

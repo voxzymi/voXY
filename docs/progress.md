@@ -1210,3 +1210,60 @@ PR (not merged).
    principle; the format change still wants the owner's explicit sign-off.
 5. **§8 After-Effects familiarity** — 8.1 / 8.3 / 8.5 first, then 8.2 / 8.4 as
    small groups, after U-H.
+
+## E2: After-Effects familiarity, items 8.2 and 8.4 (two PRs)
+
+Built on `main` only. 8.2 is branch `claude/e2-ae-polish-82`; 8.4 is on its own
+branch (see below). No project-format change in either: 8.2 reuses the
+composition's existing `work_area` (format 0.4.0, `SetWorkArea`); 8.4 is view
+state only. The 0.8.0 (labels), 0.9.0 (markers) and 0.10.0 (shapes) numbers are
+untouched.
+
+### 8.2 timeline (branch `claude/e2-ae-polish-82`)
+
+Already in `main` before this work: drag and trim of layer bars, Ctrl+scroll
+zoom and scroll pan, Space play/pause, Home, Left/Right frame step, a time
+slider and a read-only timecode. Added (logic in the UI-free, unit-tested
+`timeline_nav.rs`; widgets are thin):
+
+- **Work-area bar** along the top of the timeline ruler: drag either end to
+  resize, the middle to move, right-click to reset. Each drag is one undo step
+  (`SetWorkArea` merges). The whole composition is stored as "no work area".
+  **B** / **N** set its start / end to the playhead (the playhead frame is
+  included in the area); Reset Work Area has no default key (Composition menu).
+  Playback (`Transport::tick`) and the shuttle now loop over the work area.
+- **J / K / L**: play backward, stop, play forward; repeating J or L doubles
+  the speed up to 8x, the opposite key starts over the other way. 1x forward uses
+  the normal audio transport; every other speed (and all backward play) moves
+  the playhead silently from the UI clock, because the audio engine has no
+  reverse or speed control. Space stops a running shuttle.
+- **End** goes to the last frame. **I** / **O** go to the selected layer's first
+  / last frame. **[** / **]** slide the layer so its first / last frame is the
+  playhead; **Alt+[** / **Alt+]** trim the start / end to the playhead (the
+  source stays put). All through `SetLayerTiming`, one undo step each.
+- **Zoom slider** (logarithmic) in the timeline toolbar, keeping the middle of
+  the view fixed. The current-time field next to the time slider is now
+  editable: type a timecode or frame number (rules of `voxy_core::timecode`),
+  Enter moves the playhead.
+- Menus: Composition > Playback and Work Area, Layer > Time. Two Tips of the Day.
+- Shortcuts added (all rebindable, scope Editor except End): J K L, I O, [ ],
+  Alt+[ Alt+], B N, End. `Keymap::default().conflicts()` is empty with them
+  (test). Against unmerged branches, read from their sources: E1 uses plain and
+  Shift P S R T A U (no clash); C5 Ctrl+J, Ctrl+F, Ctrl+Shift+Left/Right (no
+  clash, plain J differs from Ctrl+J); C3 and C4 use Ctrl/Cmd chords of Space and
+  K (no clash with plain K). Pre-existing, not mine: `composition.settings` is
+  already Ctrl/Cmd+K on main, the same chord C4 wants for the command palette.
+- Not verified visually (no display): the work-area strip (it overlaps the top
+  pixels of the ruler timecode text), its hover cursors and context menu, the
+  slider placement, the editable field's look, and the feel of J/K/L at 2x to 8x.
+- Not built: AE's Alt-drag to scale the work area, a work-area-only render or
+  export (export does not exist yet), snapping the playhead or layers to the
+  work-area edges, reverse audio.
+- Likely merge-conflict spots (all additive): `actions.rs` (variants and `ALL`
+  after `TransportStepBack`, `def()` arms before `ProjectNewFolder`, an `alt()`
+  helper before `def`), `state.rs` (one field, its initializer, one or-arm after
+  `TransportStepBack`, three lines in `toggle_playback`), `lib.rs` (`mod
+  timeline_nav;`), `app.rs` (the transport tick call, two menu blocks),
+  `timeline.rs` (the zoom slider in the toolbar, one call in `ruler`), `panels.rs`
+  (the scrubber's timecode label), `transport.rs` (`tick` takes a `WorkArea`),
+  `assets/tips.toml` (two tips), this file.
