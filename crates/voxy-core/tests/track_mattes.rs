@@ -402,20 +402,20 @@ fn evaluation_hides_the_source_and_carries_it_on_the_matted_layer() {
         visible: false,
     })
     .unwrap();
-    let e = evaluate(f.doc(), f.comp, Time::ZERO).unwrap();
-    let ids: Vec<LayerId> = e.layers.iter().map(|l| l.id).collect();
+    let ev = evaluate(f.doc(), f.comp, Time::ZERO).unwrap();
+    let ids: Vec<LayerId> = ev.layers.iter().map(|l| l.id).collect();
     assert_eq!(ids, vec![c, b], "the matte source is not drawn by itself");
-    let m = e.layers[0].matte.as_ref().unwrap();
-    assert_eq!(m.matte, TrackMatteMode::Luma.with_source(a));
-    assert_eq!(m.source.as_ref().unwrap().id, a);
-    assert!(e.layers[1].matte.is_none());
+    let hit = ev.layers[0].matte.as_ref().unwrap();
+    assert_eq!(hit.matte, TrackMatteMode::Luma.with_source(a));
+    assert_eq!(hit.source.as_ref().unwrap().id, a);
+    assert!(ev.layers[1].matte.is_none());
 
     // Outside the source's in and out points there is no coverage.
     let mut doc = (**f.h.current()).clone();
     doc.layer_mut(a).unwrap().out_point = Time::from_secs(1);
     let late = evaluate(&doc, f.comp, Time::from_secs(2)).unwrap();
-    let m = late.layers[0].matte.as_ref().unwrap();
-    assert!(m.source.is_none());
+    let hit = late.layers[0].matte.as_ref().unwrap();
+    assert!(hit.source.is_none());
     // Still not drawn by itself even while it is active and visible.
     doc.layer_mut(a).unwrap().flags.visible = true;
     let early = evaluate(&doc, f.comp, Time::ZERO).unwrap();
@@ -430,9 +430,15 @@ fn chained_mattes_evaluate_recursively() {
     };
     f.set(c, Some(alpha(b))).unwrap();
     f.set(b, Some(alpha(a))).unwrap();
-    let e = evaluate(f.doc(), f.comp, Time::ZERO).unwrap();
-    assert_eq!(e.layers.len(), 1);
-    let src_b = e.layers[0].matte.as_ref().unwrap().source.as_ref().unwrap();
+    let ev = evaluate(f.doc(), f.comp, Time::ZERO).unwrap();
+    assert_eq!(ev.layers.len(), 1);
+    let src_b = ev.layers[0]
+        .matte
+        .as_ref()
+        .unwrap()
+        .source
+        .as_ref()
+        .unwrap();
     assert_eq!(src_b.id, b);
     let src_a = src_b.matte.as_ref().unwrap().source.as_ref().unwrap();
     assert_eq!(src_a.id, a);
@@ -492,11 +498,11 @@ fn mattes_inside_a_precomp_follow_its_time_mapping() {
         *speed = 2.0;
     }
     let shown = |t: Time| {
-        let e = evaluate(&doc, f.comp, t).unwrap();
+        let ev = evaluate(&doc, f.comp, t).unwrap();
         let voxy_core::EvaluatedContent::Precomp {
             nested: voxy_core::Nested::Shown(inner),
             ..
-        } = &e.layers[0].content
+        } = &ev.layers[0].content
         else {
             panic!("precomp shown")
         };

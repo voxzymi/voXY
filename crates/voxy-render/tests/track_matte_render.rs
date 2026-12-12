@@ -137,7 +137,7 @@ fn the_matted_layer_becomes_a_chain_and_the_source_is_not_drawn() {
         panic!("a matted layer renders through a chain")
     };
     assert_eq!(*opacity, 1.0);
-    assert!(chain.effects.is_empty());
+    assert_eq!(chain.effects.len(), 0);
     let m = chain.matte.as_ref().unwrap();
     assert_eq!(m.matte.mode(), TrackMatteMode::Alpha);
     let input = m.input.as_ref().unwrap();
