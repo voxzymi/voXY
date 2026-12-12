@@ -484,6 +484,11 @@ pub struct Preferences {
     /// OpenFX plugins that failed three times, with the reason; they stay
     /// blocked until Retry (design §6.7).
     pub ofx_blocked: Vec<(String, String)>,
+    /// `[thumbnails]`: thumbnail switches and cache sizes (design-thumbnails
+    /// §12). Additive: a file without the section, or with bad values in
+    /// it, gets the defaults for them; no schema version change.
+    #[serde(deserialize_with = "lenient_value")]
+    pub thumbnails: voxy_thumbs::ThumbSettings,
     /// Top-level keys this build does not recognise, kept verbatim so a file
     /// written by a newer build survives a round trip (design §5). Not part
     /// of the schema and never goes through serde — captured after parsing
@@ -530,6 +535,7 @@ impl Default for Preferences {
             precomp_double_click: PrecompOpen::CurrentTab,
             ofx_plugin_paths: Vec::new(),
             ofx_blocked: Vec::new(),
+            thumbnails: voxy_thumbs::ThumbSettings::default(),
             unknown: toml::Table::new(),
         }
     }
@@ -1204,5 +1210,77 @@ mod tests {
         // Older files have neither.
         let old = Preferences::parse("autosave_seconds = 30");
         assert!(old.shortcuts.is_empty() && old.dock_layout.is_none());
+    }
+
+    #[test]
+    fn thumbnails_default_without_the_section() {
+        let p = Preferences::parse("autosave_seconds = 30\n");
+        assert_eq!(p.thumbnails, voxy_thumbs::ThumbSettings::default());
+        assert_eq!((p.thumbnails.memory_mb, p.thumbnails.disk_mb), (128, 512));
+        assert_eq!(p.autosave_seconds, 30);
+        // Additive: the schema version is not bumped for the new section.
+        assert_eq!(p.meta.version, 1);
+        assert_eq!(Preferences::default().meta.version, CURRENT_PREFS_VERSION);
+        assert_eq!(CURRENT_PREFS_VERSION, 2);
+    }
+
+    #[test]
+    fn thumbnails_section_loads_clamps_and_keeps_good_keys() {
+        let p = Preferences::parse(
+            "[thumbnails]\nenabled = false\nmemory_mb = 4\ndisk_mb = 99999\n\
+             include_openfx = \"maybe\"\nfuture_key = 1\n",
+        );
+        let t = &p.thumbnails;
+        assert!(!t.enabled, "a good key is kept");
+        assert_eq!(t.memory_mb, voxy_thumbs::settings::MIN_MEMORY_MB);
+        assert_eq!(t.disk_mb, voxy_thumbs::settings::MAX_DISK_MB);
+        assert!(t.include_openfx, "a wrong type falls back to its default");
+        assert!(t.hover_scrub, "a missing key is the default");
+    }
+
+    #[test]
+    fn a_broken_thumbnails_section_does_not_lose_other_preferences() {
+        let p = Preferences::parse("autosave_seconds = 45\nthumbnails = 5\n");
+        assert_eq!(p.thumbnails, voxy_thumbs::ThumbSettings::default());
+        assert_eq!(p.autosave_seconds, 45);
+    }
+
+    #[test]
+    fn thumbnails_round_trip_through_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.toml");
+        let mut p = Preferences::default();
+        p.thumbnails = voxy_thumbs::ThumbSettings {
+            enabled: false,
+            hover_scrub: false,
+            include_openfx: false,
+            memory_mb: 256,
+            disk_mb: 0,
+        };
+        p.save_to(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("[thumbnails]"), "{text}");
+        assert!(text.contains("memory_mb = 256"), "{text}");
+        let back = Preferences::load_from(&path);
+        assert_eq!(back.thumbnails, p.thumbnails);
+        assert_eq!(back, p);
+    }
+
+    #[test]
+    fn thumbnails_convert_to_service_prefs() {
+        let mut p = Preferences::default();
+        let cache = Some(abs(&["cache", "voXY", "thumbnails"]));
+        let d = p.thumbnails.to_prefs(cache.clone());
+        assert!(d.enabled && d.hover_scrub && d.include_openfx);
+        assert_eq!((d.memory_bytes, d.disk_bytes), (128 << 20, 512 << 20));
+        assert_eq!(d.cache_dir, cache);
+        p.thumbnails.memory_mb = 0; // set directly by code, not loaded
+        p.thumbnails.disk_mb = 0;
+        let c = p.thumbnails.to_prefs(None);
+        assert_eq!(
+            c.memory_bytes,
+            u64::from(voxy_thumbs::settings::MIN_MEMORY_MB) << 20
+        );
+        assert_eq!(c.disk_bytes, 0, "0 MB means no disk cache");
     }
 }
