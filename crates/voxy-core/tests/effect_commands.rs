@@ -464,7 +464,10 @@ fn luts_are_effect_inputs_not_layer_sources() {
     for l in &mut doc.comp_mut(f.comp).unwrap().layers {
         std::sync::Arc::make_mut(l).effects.clear();
     }
-    assert_eq!(persist::required_version(&doc), persist::FORMAT_VERSION);
+    assert_eq!(
+        persist::required_version(&doc),
+        semver::Version::new(0, 7, 0)
+    );
 
     let err = f.h.execute(AddSourceLayer {
         comp: f.comp,

@@ -18,8 +18,11 @@ use egui::{
     Align2, Color32, CursorIcon, FontId, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2,
     vec2,
 };
+use voxy_core::browse::LayerFilter;
 use voxy_core::command::{MoveKeyframes, RemoveKeyframes, SetLayerTiming, SetLayerVisible};
-use voxy_core::{Composition, FrameRate, Layer, LayerId, LayerKind, PropId, Property, Time, Value};
+use voxy_core::{
+    Composition, FrameRate, LabelColor, Layer, LayerId, LayerKind, PropId, Property, Time, Value,
+};
 
 use crate::panels::timecode_at;
 use crate::state::EditorState;
@@ -28,6 +31,7 @@ use crate::theme::ACCENT;
 const HEADER_W: f32 = 230.0;
 const RULER_H: f32 = 24.0;
 const HANDLE_W: f32 = 7.0;
+const LABEL_STRIPE_W: f32 = 5.0;
 const MIN_PPS: f64 = 2.0;
 const MAX_PPS: f64 = 20_000.0;
 
@@ -42,6 +46,11 @@ pub struct TimelineView {
     pub selected_keys: HashSet<(PropId, Time)>,
     /// Scroll this layer into view on the next frame (set by Reveal).
     pub reveal: Option<LayerId>,
+    /// The text in the layer search box. A view setting: never part of the
+    /// document, never undone, and empty means no filtering.
+    pub filter: String,
+    /// Put the keyboard cursor in the search box on the next frame.
+    pub focus_filter: bool,
     drag: Option<Drag>,
     /// Where each layer's row was drawn this frame, top to bottom, for
     /// dropping items between them.
@@ -49,6 +58,55 @@ pub struct TimelineView {
     /// Top of the first row and bottom of the last (including expanded
     /// property rows) this frame.
     rows_span: Option<(f32, f32)>,
+}
+
+impl TimelineView {
+    /// Closes every layer's property rows.
+    pub fn collapse_all(&mut self) {
+        self.expanded.clear();
+    }
+
+    /// Opens the property rows of every layer in `comp`.
+    pub fn expand_all(&mut self, comp: &Composition) {
+        self.expanded.extend(comp.layers.iter().map(|l| l.id));
+    }
+
+    /// The parsed search text.
+    pub fn layer_filter(&self) -> LayerFilter {
+        LayerFilter::parse(&self.filter)
+    }
+
+    /// Whether a filter is hiding layers.
+    #[cfg(test)]
+    pub fn is_filtering(&self) -> bool {
+        !self.layer_filter().is_empty()
+    }
+
+    /// Removes the filter so every layer shows again.
+    pub fn clear_filter(&mut self) {
+        self.filter.clear();
+    }
+}
+
+/// The index in the composition's layer list for a drop that lands at
+/// position `k` among the visible rows (`visible`, top to bottom, a
+/// subsequence of `all`). With no filter this is `k`.
+fn model_insert_index(all: &[LayerId], visible: &[LayerId], k: usize) -> usize {
+    let pos = |id: &LayerId| all.iter().position(|l| l == id);
+    match visible.get(k) {
+        Some(id) => pos(id).unwrap_or(0),
+        // Past the last visible row: just below it. With nothing visible,
+        // the top.
+        None => visible.last().and_then(pos).map_or(0, |i| i + 1),
+    }
+}
+
+/// The visible row at which the layer-list position `base` is drawn: the
+/// first visible layer at or below it, or `None` for the end of the list.
+fn row_for_index(all: &[LayerId], visible: &[LayerId], base: usize) -> Option<usize> {
+    visible
+        .iter()
+        .position(|id| all.iter().position(|l| l == id).is_some_and(|i| i >= base))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +179,8 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
     let rate = comp.frame_rate;
     let duration = comp.duration.as_secs_f64().max(0.001);
 
+    let filter = state.timeline.layer_filter();
+    let shown_layers = comp.layers.iter().filter(|l| filter.matches(l)).count();
     ui.horizontal(|ui| {
         if ui
             .button("Fit")
@@ -130,6 +190,24 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
             state.timeline.pps = None;
             state.timeline.scroll = 0.0;
         }
+        if ui
+            .button("Collapse")
+            .on_hover_text("Close the property rows of every layer")
+            .clicked()
+        {
+            state.perform(crate::actions::Action::TimelineCollapseAll);
+        }
+        if ui
+            .button("Expand")
+            .on_hover_text("Open the property rows of every layer")
+            .clicked()
+        {
+            state.perform(crate::actions::Action::TimelineExpandAll);
+        }
+        row_height_menu(ui, state);
+        filter_box(ui, state, &filter, shown_layers, comp.layers.len());
+    });
+    ui.horizontal(|ui| {
         ui.weak("Ctrl+scroll zooms · scroll pans · drag bars to move/trim");
     });
 
@@ -193,18 +271,125 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let top = ui.cursor().top();
-            for layer in &comp.layers {
+            for layer in comp.layers.iter().filter(|l| filter.matches(l)) {
                 layer_rows(ui, state, layer, cx);
             }
             state.timeline.rows_span = Some((top, ui.cursor().top()));
             if comp.layers.is_empty() {
                 ui.add_space(8.0);
                 ui.weak("No layers. Use Layer ▸ New Solid or Layer ▸ Import Image…");
+            } else if shown_layers == 0 {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.weak("No layer matches the filter.");
+                    if ui.link("Clear filter").clicked() {
+                        state.timeline.clear_filter();
+                    }
+                });
             }
         });
 
     drive_drag(ui, state, cx);
     drop_on_timeline(ui, state, comp, cx, area);
+}
+
+/// The swatch color of a label.
+pub(crate) fn label_color32(color: LabelColor) -> Color32 {
+    let [r, g, b] = color.srgb();
+    Color32::from_rgb(r, g, b)
+}
+
+/// The Label submenu: one entry per color, a tick on the layer's own, and
+/// None. Sets the label of the selected layers as one undo step.
+fn label_menu(ui: &mut Ui, state: &mut EditorState, layer: &Layer) {
+    let mut picked: Option<Option<LabelColor>> = None;
+    for color in LabelColor::ALL {
+        ui.horizontal(|ui| {
+            let (swatch, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+            ui.painter().rect_filled(swatch, 2.0, label_color32(color));
+            if ui
+                .selectable_label(layer.label == Some(color), color.label())
+                .clicked()
+            {
+                picked = Some(Some(color));
+            }
+        });
+    }
+    ui.separator();
+    if ui.selectable_label(layer.label.is_none(), "None").clicked() {
+        picked = Some(None);
+    }
+    if let Some(label) = picked {
+        state.set_layer_label(label);
+        ui.close();
+    }
+}
+
+/// The Rows menu: how tall a layer row is. It is the timeline-density
+/// preference, so it is saved and applies to every project at once.
+fn row_height_menu(ui: &mut Ui, state: &mut EditorState) {
+    let current = state.prefs.appearance.timeline_density;
+    let mut picked = None;
+    egui::ComboBox::from_id_salt("tl-row-height")
+        .selected_text(format!("Rows: {}", current.label()))
+        .show_ui(ui, |ui| {
+            for density in crate::prefs::TimelineDensity::ALL {
+                if ui
+                    .selectable_label(density == current, density.label())
+                    .clicked()
+                {
+                    picked = Some(density);
+                }
+            }
+        })
+        .response
+        .on_hover_text("Height of the layer rows (also in Settings)");
+    if let Some(density) = picked {
+        state.set_timeline_density(density);
+    }
+}
+
+/// The layer search box. It is a view setting, so it is outlined while it is
+/// hiding layers and has a one-click clear next to it.
+fn filter_box(
+    ui: &mut Ui,
+    state: &mut EditorState,
+    filter: &LayerFilter,
+    shown: usize,
+    all: usize,
+) {
+    let active = !filter.is_empty();
+    let id = Id::new("tl-filter");
+    let resp = ui.add(
+        egui::TextEdit::singleline(&mut state.timeline.filter)
+            .id(id)
+            .hint_text("Filter layers: name, type, fx:, label:")
+            .desired_width(200.0),
+    );
+    if std::mem::take(&mut state.timeline.focus_filter) {
+        resp.request_focus();
+    }
+    if active {
+        ui.painter().rect_stroke(
+            resp.rect.expand(1.0),
+            2.0,
+            Stroke::new(1.5, ACCENT),
+            egui::StrokeKind::Outside,
+        );
+        if ui
+            .small_button("✕")
+            .on_hover_text("Clear the filter and show every layer")
+            .clicked()
+        {
+            state.timeline.clear_filter();
+        }
+        ui.colored_label(ACCENT, format!("Filtered: {shown} of {all} layers"))
+            .on_hover_text("Hidden layers keep their selection and edits");
+    }
+    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        state.timeline.clear_filter();
+        resp.surrender_focus();
+    }
 }
 
 /// Items dragged from the Project panel, or files from the operating system,
@@ -243,6 +428,10 @@ fn drop_on_timeline(ui: &Ui, state: &mut EditorState, comp: &Composition, cx: Cx
     let mods = Mods::from(ctx.input(|i| i.modifiers));
     let rows: Vec<Rect> = state.timeline.rows.iter().map(|(_, r)| *r).collect();
     let centers: Vec<f32> = rows.iter().map(|r| r.center().y).collect();
+    // With a filter, the rows are a subset of the layers: map positions among
+    // the visible rows to positions in the whole stack.
+    let all: Vec<LayerId> = comp.layers.iter().map(|l| l.id).collect();
+    let visible: Vec<LayerId> = state.timeline.rows.iter().map(|(id, _)| *id).collect();
     let mut time = Time::from_secs_f64(cx.axis.secs(p.x.max(cx.axis.left)).max(0.0));
     if mods.snap {
         let mut edges = vec![Time::ZERO, comp.duration, cx.time];
@@ -257,7 +446,7 @@ fn drop_on_timeline(ui: &Ui, state: &mut EditorState, comp: &Composition, cx: Cx
         None => DropTarget::Timeline {
             comp: comp.id,
             time,
-            index: insert_index(&centers, p.y),
+            index: model_insert_index(&all, &visible, insert_index(&centers, p.y)),
         },
     };
     // Files arrive already dropped: probe and place them now.
@@ -286,7 +475,10 @@ fn drop_on_timeline(ui: &Ui, state: &mut EditorState, comp: &Composition, cx: Cx
                 .rows_span
                 .unwrap_or((area.top() + RULER_H, area.top() + RULER_H));
             let base = layers.first().map_or(0, |l| l.index);
-            let y = rows.get(base).map_or(bottom, Rect::top).max(top);
+            let y = row_for_index(&all, &visible, base)
+                .and_then(|i| rows.get(i))
+                .map_or(bottom, Rect::top)
+                .max(top);
             insert_line(painter, y, area.left(), area.right());
             for (k, l) in layers.iter().enumerate() {
                 let x0 = cx.axis.x(l.in_point);
@@ -490,6 +682,14 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
     if selected {
         painter.rect_filled(rect, 0.0, ACCENT.linear_multiply(0.18));
     }
+    // The label color: a stripe at the left edge of the row.
+    if let Some(color) = layer.label {
+        painter.rect_filled(
+            Rect::from_min_size(rect.min, vec2(LABEL_STRIPE_W, cx.row_h)),
+            0.0,
+            label_color32(color),
+        );
+    }
     painter.line_segment(
         [rect.left_bottom(), rect.right_bottom()],
         Stroke::new(1.0, ui.visuals().faint_bg_color),
@@ -518,6 +718,8 @@ fn layer_rows(ui: &mut Ui, state: &mut EditorState, layer: &Layer, cx: Cx) {
             }
             ui.separator();
         }
+        ui.menu_button("Label", |ui| label_menu(ui, state, layer));
+        ui.separator();
         for a in [
             crate::actions::Action::RevealSourceInProject,
             crate::actions::Action::RevealInFileManager,
@@ -931,4 +1133,51 @@ pub fn delete_selected_keys(state: &mut EditorState) -> bool {
     }
     state.history.commit();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(n: &[u64]) -> Vec<LayerId> {
+        n.iter().map(|&i| LayerId(i)).collect()
+    }
+
+    #[test]
+    fn drops_map_to_the_whole_stack_when_a_filter_hides_rows() {
+        let all = ids(&[10, 11, 12, 13, 14]);
+        // No filter: the position is the index.
+        for k in 0..=5 {
+            assert_eq!(model_insert_index(&all, &all, k), k.min(5));
+        }
+        // Layers 11 and 13 are visible.
+        let vis = ids(&[11, 13]);
+        assert_eq!(model_insert_index(&all, &vis, 0), 1, "above 11");
+        assert_eq!(model_insert_index(&all, &vis, 1), 3, "above 13");
+        assert_eq!(model_insert_index(&all, &vis, 2), 4, "below 13");
+        // Everything hidden: the top.
+        assert_eq!(model_insert_index(&all, &[], 0), 0);
+    }
+
+    #[test]
+    fn the_drop_preview_line_finds_its_row() {
+        let all = ids(&[10, 11, 12, 13, 14]);
+        let vis = ids(&[11, 13]);
+        assert_eq!(row_for_index(&all, &vis, 0), Some(0));
+        assert_eq!(row_for_index(&all, &vis, 1), Some(0));
+        assert_eq!(row_for_index(&all, &vis, 2), Some(1));
+        assert_eq!(row_for_index(&all, &vis, 4), None);
+        assert_eq!(row_for_index(&all, &all, 3), Some(3));
+    }
+
+    #[test]
+    fn filter_text_is_view_state_with_a_one_step_clear() {
+        let mut v = TimelineView::default();
+        assert!(!v.is_filtering());
+        v.filter = "type:solid".to_owned();
+        assert!(v.is_filtering());
+        v.clear_filter();
+        assert!(!v.is_filtering());
+        assert_eq!(v.filter, "");
+    }
 }

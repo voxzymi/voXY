@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effect::EffectInstance;
 use crate::id::{AssetId, CompId, EffectId, LayerId, PropId};
+use crate::label::LabelColor;
 use crate::property::{Property, keys};
 use crate::time::Time;
 use crate::value::Value;
@@ -287,6 +288,10 @@ pub struct Layer {
     pub effects: Vec<EffectInstance>,
     #[serde(default)]
     pub flags: LayerFlags,
+    /// The organising label color, if any (format 0.8.0). Never affects
+    /// rendering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<LabelColor>,
     #[serde(default, skip_serializing_if = "ForeignData::is_empty")]
     pub foreign: ForeignData,
 }

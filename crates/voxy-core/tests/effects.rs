@@ -350,7 +350,7 @@ fn effects_are_written_as_format_0_7_0_only_when_present() {
     // A file from a newer build is refused, not misread.
     let newer = json.replace(
         "\"format_version\": \"0.7.0\"",
-        "\"format_version\": \"0.8.0\"",
+        "\"format_version\": \"0.9.0\"",
     );
     assert!(matches!(
         persist::from_json(&newer),

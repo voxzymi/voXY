@@ -18,6 +18,7 @@
 
 mod asset;
 pub mod base64;
+pub mod browse;
 mod color;
 pub mod command;
 mod comp;
@@ -29,6 +30,7 @@ pub mod external;
 mod history;
 mod id;
 pub mod keyframe;
+mod label;
 mod layer;
 pub mod lut;
 pub mod motion_path;
@@ -59,6 +61,7 @@ pub use id::{AssetId, CompId, EffectId, FolderId, LayerId, PropId};
 pub use keyframe::{
     Interp, InterpKind, Keyframe, KeyframeTrack, SegmentEase, SpatialTangents, TrackError,
 };
+pub use label::LabelColor;
 pub use layer::{
     BlendMode, ForeignData, Layer, LayerFlags, LayerKind, PlaceholderInfo, PlaceholderKind,
     SourceRef, Transform,
