@@ -130,7 +130,7 @@ pub fn stroke_style(s: &EvaluatedStroke) -> Stroke {
 pub fn paints(items: &[EvaluatedShapeItem]) -> Vec<Paint> {
     let mut out = Vec::new();
     for item in items.iter().rev() {
-        if item.path.is_empty() || !(item.opacity > 0.0) {
+        if item.path.is_empty() || item.opacity.is_nan() || item.opacity <= 0.0 {
             continue;
         }
         let path = bez_path(&item.path);
@@ -373,7 +373,7 @@ mod tests {
         let mut zero_width = item(4, square(5.0), DAffine2::IDENTITY);
         zero_width.fill = None;
         zero_width.stroke = Some(stroke(0.0));
-        assert!(paints(&[hidden, zero_width]).is_empty());
+        assert_eq!(paints(&[hidden, zero_width]), Vec::new());
     }
 
     #[test]

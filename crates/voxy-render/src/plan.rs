@@ -240,10 +240,9 @@ impl ShapePlan {
 pub fn shape_raster_factor(output_from_local: DAffine2, preview_scale: f64) -> f64 {
     let m = output_from_local.matrix2;
     // Largest singular value of the 2×2 matrix.
-    let (a, b, c, d) = (m.x_axis.x, m.y_axis.x, m.x_axis.y, m.y_axis.y);
-    let s1 = a * a + b * b + c * c + d * d;
-    let det = a * d - b * c;
-    let largest = (0.5 * (s1 + (s1 * s1 - 4.0 * det * det).max(0.0).sqrt())).sqrt();
+    let sum = m.x_axis.length_squared() + m.y_axis.length_squared();
+    let det = m.determinant();
+    let largest = f64::midpoint(sum, (sum * sum - 4.0 * det * det).max(0.0).sqrt()).sqrt();
     let k = largest / preview_scale.max(1e-9);
     if !k.is_finite() {
         return 1.0;

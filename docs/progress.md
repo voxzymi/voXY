@@ -1290,7 +1290,78 @@ vello coverage rasterizer, `DrawSource::Shape`, and replacing the
   makes cargo reuse stale `voxy-core` artifacts (same package, different
   path); touch a source file or use separate target dirs.
 
-## F3: shape rendering and goldens (in progress)
+## F3: shape rendering and goldens (done, not merged)
 
-Branch `claude/f3-shape-render`, stacked on F2 (`claude/f2-shape-model`,
-PR #28). Goldens run on Linux GPU only (lavapipe in CI).
+Branch `claude/f3-shape-render`, **stacked on F2** (`claude/f2-shape-model`,
+PR #28); retarget to `main` after #28 merges. Design: approved
+`docs/design-shapes.md` §6. **Goldens are Linux GPU only (lavapipe,
+`VOXY_REQUIRE_GPU=1`, `WGPU_BACKEND=vulkan`); Windows and macOS rendering
+is not covered by goldens.** No project-format change.
+
+- **`voxy-vector`** (now depends on `voxy-core` and `kurbo`, both already
+  in the tree): `paints()` turns `EvaluatedShapeItem`s into kurbo paints in
+  paint order (last item first, fill then stroke; zero-alpha or zero-width
+  paints dropped), `bez_path` (zero-handle segments become lines),
+  `stroke_style` (caps, joins, miter limit, dashes; odd dash counts repeat),
+  `layer_bounds`/`item_bounds` (path bounds, strokes widened by half width
+  × max(miter limit, √2 for square caps, 1), through item transforms),
+  `hit_test` (exact: fill rule winding, open paths filled as closed; stroke
+  outline via `kurbo::stroke` incl. caps/joins/dashes; topmost item wins),
+  and `CoverageRasterizer` (one lazy `vello::Renderer`, area AA only).
+- **`voxy-render`**: `DrawSource::Shape { shape: Arc<ShapePlan>, opacity }`.
+  Per paint, vello draws opaque white into an `Rgba8Unorm` coverage
+  texture; `shape_paint.wgsl` composites `working_premultiplied(colour) ×
+  alpha × coverage` with premultiplied "over" into an `Rgba16Float` target
+  (Linear or SrgbCompat as for solids). vello submits its own work, so
+  each paint is submitted in order (coverage, then paint pass).
+  - No effects: rasterized in the **output pixel grid** over the clipped,
+    rounded-out transformed bounds (sharp at any layer scale), cached as a
+    picture and drawn 1:1 through the normal layer/blend pipelines (blend
+    modes, opacity, parenting work as for any layer).
+  - With effects: a `ChainPlan` whose frame is the layer shifted to its
+    bounds (whole pixels) at `scale = preview × k` (`shape_raster_factor`:
+    largest world scale, clamped 1..=4, rounded up to a quarter); the shape
+    is rasterized straight into the chain's first texture. Effects that
+    use the layer size see the bounds box. As a layer input (Displacement
+    Map, transitions) a shape is a picture in its own bounds at k.
+  - Deviation from the note: `ChainPlan::source_size` stays a size; the
+    bounds origin is folded into the draw transform instead of a rect with
+    an origin. The comp-intersection of chain rasters (§6.3) is not done;
+    the chain's existing GPU-limit reduction applies. Effect mattes are
+    not rendered by any layer yet (G2), so nothing shape-specific there.
+  - `ShapePlan::content_key` hashes every node, transform and paint value
+    as exact bits plus placement, raster scale and working space; cache
+    hits also compare the plan for equality. `Compositor::shape_stats()`.
+  - `GpuContext::headless` now requests wgpu's default limits when the
+    adapter has them (as eframe does); vello needs > 4 storage buffers.
+- **`voxy-ui/src/hit.rs`**: shape layers are picked on their drawn fill and
+  stroke geometry; their outline quad is the drawn bounds
+  (`content_rect`).
+- **Tests**: `voxy-vector` unit tests (conversion, dashes, paint order,
+  bounds, rotated bounds, hit-testing rules/strokes/dashes/open paths);
+  planner tests (direct vs chain draw, k factor); `voxy-ui` picking test;
+  `tests/shape_render.rs` (GPU): 12 goldens (`shape_rect`, `shape_ellipse`,
+  `shape_star_polygon`, `shape_bezier_paths` open+closed, `shape_strokes`
+  caps/joins/dashes, `shape_fill_rules`, `shape_alpha_linear`,
+  `shape_alpha_srgb` (Multiply blend, item/fill/layer opacity),
+  `shape_morph_mid` (4→3 nodes at 0.5 s), `shape_effect_blur` (k = 2),
+  `shape_transforms` (layer ×4, rotated, item transform),
+  `shape_half_scale`), coverage sanity, **twice-rendered frames are
+  byte-identical on lavapipe**, and cache invalidation on edits.
+- Licences: no new crates (vello, kurbo already listed);
+  `cargo xtask licenses --check` and `credits --check` pass unchanged.
+- **Unverified**: viewport appearance (no display here) and any GPU other
+  than lavapipe; vello on the GL backend cannot run (shape layers then draw
+  nothing, with one warning).
+
+**F4 needs next:** pen/shape tools and node overlays can use
+`voxy_vector::{hit_test, item_bounds, bez_path}` for item picking and
+outlines; `hit::content_rect` gives the layer's drawn bounds.
+
+### Found along the way (F3, not fixed)
+
+- Rust 1.100 clippy `map_unwrap_or` in `voxy-core` (precomp.rs:150,
+  registry.rs:477) and `needless_range_loop` in voxy-ui are pre-existing
+  (PR #12); allowed with `-A` for those lints only when running clippy.
+- The headless device used downlevel limits, so vello could not run in
+  tests or export until this change.
